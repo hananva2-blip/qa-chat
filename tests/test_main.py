@@ -1,0 +1,115 @@
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+import agents
+import main
+
+BUTTON = {
+    "role": "button",
+    "label": "Login",
+    "locator": "x",
+    "stable": True,
+    "others": ["y"],
+    "image": "",
+}
+
+
+@pytest.fixture
+def api(monkeypatch, tmp_path):
+    monkeypatch.setattr(main, "RESULTS", tmp_path)
+    monkeypatch.setenv("CHAT_MODE", "fake")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-key")
+    return TestClient(main.app)
+
+
+def say(api, message):
+    return finish(api, api.post("/chat", json={"message": message}).json())
+
+
+def finish(api, reply):
+    for _ in range(100):
+        if not reply["job"]:
+            return reply
+        time.sleep(0.02)
+        reply = api.get(f"/jobs/{reply['job']}").json()
+    raise AssertionError("the job did not finish")
+
+
+def test_url_goes_to_the_locator_agent(api, monkeypatch):
+    found = lambda url, out: (url, [BUTTON], "class LoginPage:")  # noqa: E731
+    monkeypatch.setattr(agents, "find_locators", found)
+    reply = say(api, "example.com")
+    assert "https://example.com" in reply["text"]
+    assert reply["elements"] == [BUTTON]
+    assert reply["code"] == "class LoginPage:"
+
+
+def test_agent_error_is_shown(api, monkeypatch):
+    def broken(url, out):
+        raise agents.AgentError("ERR_NAME_NOT_RESOLVED")
+
+    monkeypatch.setattr(agents, "find_locators", broken)
+    assert "ERR_NAME_NOT_RESOLVED" in say(api, "example.com")["text"]
+
+
+def test_paid_step_waits_for_a_click_and_runs_once(api, monkeypatch):
+    runs = []
+    monkeypatch.setattr(agents, "run_demo_tests", lambda out: ["test_price"])
+    monkeypatch.setattr(agents, "explain_failures", lambda out: runs.append(out) or "Product bug")
+
+    reply = say(api, "למה הטסטים נכשלו?")
+    assert "test_price" in reply["text"]
+    assert runs == []
+
+    confirm = f"/confirm/{reply['offer']}"
+    assert finish(api, api.post(confirm).json())["code"] == "Product bug"
+    assert api.post(confirm).status_code == 404
+    assert len(runs) == 1
+
+
+def test_paid_step_without_a_key_does_not_run(api, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.setattr(agents, "write_tests", lambda *args: pytest.fail("it ran"))
+    reply = say(api, "תכתוב טסטים לסל")
+    assert api.post(f"/confirm/{reply['offer']}").json()["job"] == ""
+
+
+def test_free_step_does_not_get_the_key(monkeypatch, tmp_path):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-key")
+    command = ["sh", "-c", "echo key=$ANTHROPIC_API_KEY"]
+    assert agents.run(command, tmp_path).strip() == "key="
+    assert agents.run(command, tmp_path, paid=True).strip() == "key=fake-key"
+
+
+@pytest.mark.parametrize("message", ["", "a" * 1001])
+def test_bad_message(api, message):
+    assert api.post("/chat", json={"message": message}).status_code == 422
+
+
+def test_other_host_is_refused(api):
+    assert api.get("/hello", headers={"host": "evil.com"}).status_code == 400
+
+
+def test_history_is_saved_opened_and_deleted(api, monkeypatch, tmp_path):
+    monkeypatch.setattr(agents, "find_locators", lambda url, out: ("one", [BUTTON], "class X:"))
+    first = say(api, "first.com")
+    say(api, "second.com")
+    (tmp_path / "0000dead").mkdir()
+    (tmp_path / "0000dead" / "answer.json").write_text("{ damaged")
+
+    answers = api.get("/history").json()
+    assert {answer["title"] for answer in answers} == {"https://first.com", "https://second.com"}
+    [saved] = [answer for answer in answers if "first" in answer["title"]]
+    assert saved["count"] == 1
+    assert api.get(f"/history/{saved['id']}").json() == first
+
+    assert api.delete(f"/history/{saved['id']}").status_code == 200
+    assert api.get(f"/history/{saved['id']}").status_code == 404
+    assert len(api.get("/history").json()) == 1
+
+
+@pytest.mark.parametrize("key", ["..", "%2e%2e", "..%2f..", "0000", "zzzzzzzz"])
+def test_history_stays_inside_its_folder(api, key):
+    assert api.delete(f"/history/{key}").status_code in (404, 405, 422)

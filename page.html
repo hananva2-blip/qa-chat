@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA chat</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='3' y='3' width='26' height='26' fill='none' stroke='%23e0322b' stroke-width='5'/><rect x='11' y='11' width='10' height='10' fill='%232746c7'/></svg>">
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#ffffff, #171c2b);
+    --side: light-dark(#eef1f7, #10141f);
+    --line: light-dark(#d9deea, #2f374c);
+    --text: light-dark(#17203d, #e9ecf5);
+    --quiet: light-dark(#5a6480, #a2abc2);
+    --blue: light-dark(#2746c7, #9db0ff);
+    --button: #2746c7;
+    --red: #e0322b;  /* the frame around an element, here and in the pictures */
+    --green: light-dark(#0f7044, #5ccb95);
+    --orange: light-dark(#955200, #eba953);
+    --string: light-dark(#0f7044, #8fd6b0);
+    --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template: "side chat" 1fr "side ask" auto / 264px minmax(0, 1fr);
+         font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--page); }
+  h1, h2, p { margin: 0; }
+  button, input { font: inherit; color: inherit; }
+  button { padding: 0; background: none; border: 0; border-radius: 6px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .main { padding: 10px 20px; font-weight: 600; color: #fff; background: var(--button); }
+  .main:hover:enabled { background: #1d37a3; }
+  .small { padding: 5px 12px; font-size: 14px; border: 1px solid var(--line); }
+  .small:hover { border-color: var(--blue); color: var(--blue); }
+
+  aside { grid-area: side; display: flex; flex-direction: column; min-height: 0; background: var(--side); }
+  h1 { display: flex; align-items: center; gap: 12px; padding: 20px; font-size: 19px; font-weight: 700; }
+  h1::before { content: ""; width: 10px; height: 10px; background: var(--blue); outline: 3px solid var(--red);
+               outline-offset: 4px; margin: 0 4px 0 7px; }
+  h2 { padding: 12px 20px 6px; font-size: 14px; font-weight: 600; color: var(--quiet); }
+  #past { flex: 1; margin: 0; padding: 0 8px 16px; list-style: none; overflow-y: auto; }
+  #past li { position: relative; border-radius: 6px; }
+  #past li:hover, #past li:focus-within { background: light-dark(#dfe4f0, #1f2638); }
+  #past .open { width: 100%; padding: 8px 12px; text-align: start; }
+  #past bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  #past small { display: block; white-space: nowrap; font-size: 13px; color: var(--quiet); }
+  #past .delete { position: absolute; right: 6px; top: 6px; padding: 4px 10px; background: var(--side); font-size: 13px; color: var(--quiet); opacity: 0; }
+  #past li:hover .delete, #past .delete:focus-visible { opacity: 1; }
+  #past .delete:hover { color: var(--red); }
+  #past .none { padding: 4px 12px; font-size: 14px; color: var(--quiet); }
+  #open-past { display: none; }
+
+  #chat { grid-area: chat; overflow-y: auto; padding: 32px 32px 16px; }
+  #chat > *, body > form > div { max-width: 940px; margin-inline: auto; }
+  #welcome { padding-top: 10vh; }
+  #welcome > p:first-child { max-width: 20ch; font-size: 38px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
+  #welcome ul { margin: 36px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+  #welcome li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 24px;
+                padding: 16px 0; border-bottom: 1px solid var(--line); }
+  #welcome strong { font-weight: 600; }
+  #welcome li p { font-size: 15px; color: var(--quiet); }
+
+  .message { margin-bottom: 32px; }
+  .message > p { white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 500; }
+  .message.mine { scroll-margin-top: 32px; margin-bottom: 12px; padding-left: 14px; border-left: 3px solid var(--blue); }
+  .message.mine > p { font-size: 20px; font-weight: 600; }
+  .message.waiting > p::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 14px 0 5px;
+                                 background: var(--blue); outline: 2px solid var(--red); animation: look 1.2s infinite alternate; }
+  @keyframes look { from { outline-offset: 5px; } to { outline-offset: 1px; } }
+  @media (prefers-reduced-motion: reduce) { .message.waiting > p::before { animation: none; } }
+  .message > .main { margin-top: 14px; }
+
+  pre, code { font: 14px/1.6 var(--mono); direction: ltr; text-align: left; }
+  code { display: block; overflow-wrap: anywhere; }
+  pre { max-height: 440px; overflow: auto; margin: 12px 0; padding: 16px; border-radius: 6px; background: var(--side); }
+  .method { color: var(--blue); }
+  .string { color: var(--string); }
+
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 16px 0 8px; }
+  .tools label { display: flex; align-items: center; gap: 8px; }
+  .tools input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--button); }
+  input[type=search], input[name=message] { flex: 1 1 200px; min-width: 0; padding: 9px 14px; background: var(--page);
+                                            border: 1px solid light-dark(#8b95b0, #5d6884); border-radius: 6px; }
+  ::placeholder { color: var(--quiet); opacity: 1; }
+  summary { padding: 14px 0; font-size: 18px; font-weight: 600; cursor: pointer; border-bottom: 1px solid var(--line); }
+  summary span { margin-left: 4px; font-weight: 400; color: var(--quiet); }
+  .item { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .line { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; align-items: center; gap: 20px; }
+  .picture { width: 100%; height: 100px; display: grid; place-items: center; overflow: hidden; font-size: 14px;
+             color: var(--quiet); background: var(--side); border-radius: 4px; }
+  button.picture { cursor: zoom-in; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+  .picture img { display: block; max-width: 100%; max-height: 100px; }
+  .name { margin-bottom: 4px; font-weight: 600; unicode-bidi: plaintext; text-align: left; overflow-wrap: anywhere;
+          display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .facts { display: flex; gap: 14px; margin-top: 4px; font-size: 14px; }
+  .kind, .number { font-size: 14px; color: var(--quiet); }
+  .badge { font-weight: 600; color: var(--green); }
+  .badge.bad { color: var(--orange); }
+  .actions { display: grid; gap: 8px; width: 92px; text-align: center; }
+  .more { font-size: 14px; color: var(--blue); }
+  .more:hover { text-decoration: underline; }
+  .single { font-size: 14px; color: var(--quiet); }
+  .others { margin: 14px 0 0 240px; padding: 0; list-style: none; }
+  .others li { display: grid; grid-template-columns: 16px 104px minmax(0, 1fr) 92px; align-items: center; gap: 12px;
+               padding: 8px 0; border-top: 1px solid var(--line); }
+  .empty { padding: 24px 0; color: var(--quiet); }
+
+  body > form { grid-area: ask; padding: 12px 32px 24px; }
+  form > div { display: flex; gap: 10px; }
+  input[name=message] { padding: 12px 16px; }
+
+  dialog { max-width: 94vw; padding: 20px; color: inherit; background: var(--page); border: 0; border-radius: 8px; }
+  dialog::backdrop { background: rgb(12 17 35 / .7); }
+  dialog img { display: block; min-width: min(700px, 86vw); max-width: 100%; max-height: 72vh; object-fit: contain; }
+  dialog p { margin-bottom: 14px; font-weight: 600; }
+  dialog button { margin-top: 14px; }
+
+  @media (max-width: 860px) {
+    body { grid-template: "side" auto "chat" 1fr "ask" auto / minmax(0, 1fr); }
+    aside { flex-flow: row wrap; align-items: center; justify-content: space-between; padding-right: 16px; }
+    h1 { padding: 14px 16px; }
+    #open-past { display: block; }
+    h2, #past { display: none; }
+    aside.show #past { display: block; flex: 1 0 100%; max-height: 50vh; }
+    #past .delete { opacity: 1; }
+    #chat { padding: 20px 16px; }
+    body > form { padding: 12px 16px; }
+    #welcome { padding-top: 12px; }
+    #welcome > p:first-child { font-size: 29px; }
+    .others { margin-left: 0; }
+  }
+  @media (max-width: 600px) {
+    .line { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .actions { display: flex; align-items: center; gap: 16px; width: auto; }
+    .others li { grid-template-columns: 16px minmax(0, 1fr) auto; }
+    .others code { grid-column: 2; }
+    .others .copy { grid-column: 3; grid-row: 1 / span 2; }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <h1>QA chat</h1>
+  <button id="open-past" class="small" aria-expanded="false">History</button>
+  <h2>History</h2>
+  <ul id="past" aria-label="History"></ul>
+</aside>
+<main id="chat" aria-live="polite">
+  <section id="welcome">
+    <p>Find a stable locator for every element on a page</p>
+    <ul>
+      <li><div><strong>Find locators</strong><p>Type any website address. Free.</p></div>
+        <button class="small" data-message="saucedemo.com">Try saucedemo.com</button></li>
+      <li><div><strong>Explain failed tests</strong><p>Running the demo tests is free. The explanation is paid, and asks you first.</p></div>
+        <button class="small" data-message="Why did the tests fail?">Run the demo tests</button></li>
+      <li><div><strong>Write new tests</strong><p>Playwright tests for the demo store. Paid, and asks you first.</p></div>
+        <button class="small" data-message="Write tests for the cart">Write cart tests</button></li>
+    </ul>
+  </section>
+</main>
+<form><div>
+  <input name="message" aria-label="Message" placeholder="Website address or request" maxlength="1000" autocomplete="off" required autofocus>
+  <button class="main">Send</button>
+</div></form>
+<dialog id="zoom" aria-label="Enlarged picture"><p></p><img alt=""><form method="dialog"><button class="small">Close</button></form></dialog>
+<script>
+const zoom = document.querySelector("#zoom");
+const past = document.querySelector("#past");
+const aside = document.querySelector("aside");
+zoom.onclick = event => { if (event.target === zoom) zoom.close(); };
+const chat = document.querySelector("#chat");
+const form = document.querySelector("body > form");
+
+function add(tag, text, parent) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  parent.append(element);
+  return element;
+}
+
+function addMessage(text, mine = false) {
+  document.querySelector("#welcome")?.remove();
+  const message = box("div", mine ? "message mine" : "message", chat);
+  add("p", text, message).dir = "auto";
+  message.scrollIntoView({ block: "end" });
+  return message;
+}
+
+// How each locator finds the element
+const KINDS = [
+  ["content_frame", "Inside iframe"], ['locator("[data-', "Test ID"], ["get_by_test_id", "Test ID"],
+  ["get_by_role", "Role + name"], ["get_by_label", "Label"], ["get_by_placeholder", "Placeholder"],
+  ["get_by_alt_text", "Alt text"], ["get_by_title", "Title"], ["get_by_text", "Text"],
+  ['locator("#', "id"], ['locator("[name=', "name"], ["", "CSS"],
+];
+
+function box(tag, name, parent, text = "") {
+  const element = add(tag, text, parent);
+  element.className = name;
+  return element;
+}
+
+function copyButton(text, parent) {
+  const button = box("button", "copy small", parent, "Copy");
+  button.onclick = async () => {
+    await navigator.clipboard.writeText(text);
+    button.textContent = "Copied";
+    setTimeout(() => button.textContent = "Copy", 1500);
+  };
+}
+
+const GROUPS = [
+  ["Fields", ["textbox", "searchbox", "combobox", "listbox", "option", "checkbox", "radio", "switch", "slider", "spinbutton"]],
+  ["Buttons", ["button", "tab", "menuitem"]],
+  ["Links", ["link"]],
+  ["Headings", ["heading"]],
+];
+
+// Colors the method names and the strings
+function addCode(tag, text, parent) {
+  const code = add(tag, "", parent);
+  for (const part of text.split(/("(?:\\.|[^"\\])*"|\b\w+(?=\())/)) {
+    if (part.startsWith('"')) box("span", "string", code, part);
+    else if (/^\w+$/.test(part)) box("span", "method", code, part);
+    else code.append(part);
+  }
+  return code;
+}
+
+function kindOf(locator) {
+  return KINDS.find(([part]) => locator.includes(part))[1];
+}
+
+function enlarge(element) {
+  zoom.querySelector("p").textContent = element.label || "Unnamed";
+  zoom.querySelector("img").src = element.image;
+  zoom.showModal();
+}
+
+// One line: picture, name, the best locator, copy, and a button that opens the rest
+function addItem(element, parent) {
+  const item = box("div", "item", parent);
+  item.dataset.search = (element.label + " " + element.locator).toLowerCase();
+  item.dataset.stable = element.stable;
+
+  const line = box("div", "line", item);
+  if (element.image) {
+    const picture = box("button", "picture", line);
+    Object.assign(add("img", "", picture), { src: element.image, alt: "Enlarge picture" });
+    picture.onclick = () => enlarge(element);
+  } else {
+    box("div", "picture", line, "Not visible");
+  }
+  const best = box("div", "best", line);
+  box("div", "name", best, element.label || "Unnamed").title = element.label;
+  addCode("code", "page." + element.locator, best);
+  const facts = box("div", "facts", best);
+  box("span", element.stable ? "badge" : "badge bad", facts, element.stable ? "Most stable" : "Unstable");
+  box("span", "kind", facts, kindOf(element.locator));
+
+  const actions = box("div", "actions", line);
+  copyButton("page." + element.locator, actions);
+  if (!element.others.length) return box("div", "single", actions, "No others");
+  const more = box("button", "more", actions, `${element.others.length} more`);
+  const list = box("ol", "others", item);
+  list.hidden = true;
+  more.setAttribute("aria-expanded", false);
+  more.onclick = () => {
+    list.hidden = !list.hidden;
+    more.textContent = list.hidden ? `${element.others.length} more` : "Hide";
+    more.setAttribute("aria-expanded", !list.hidden);
+  };
+  element.others.forEach((other, index) => {
+    const row = add("li", "", list);
+    box("span", "number", row, index + 2);
+    box("span", "kind", row, kindOf(other));
+    addCode("code", "page." + other, row);
+    copyButton("page." + other, row);
+  });
+}
+
+function addElements(elements, parent) {
+  const tools = box("div", "tools", parent);
+  const search = Object.assign(add("input", "", tools), { type: "search", placeholder: "Search by name" });
+  search.setAttribute("aria-label", "Search by name");
+  const label = add("label", "", tools);
+  const onlyStable = Object.assign(add("input", "", label), { type: "checkbox" });
+  label.append("Stable only");
+
+  const groups = GROUPS.map(([title, roles]) => {
+    // The stable ones first, and inside that the order of the page
+    const members = elements.filter(element => roles.includes(element.role)).sort((a, b) => b.stable - a.stable);
+    if (!members.length) return null;
+    const group = box("details", "group", parent);
+    group.open = elements.length <= 40;
+    const count = add("span", "", add("summary", title + " ", group));
+    members.forEach(element => addItem(element, group));
+    return { group, count };
+  }).filter(Boolean);
+
+  const empty = box("p", "empty", parent, "No matching elements");
+  const update = () => {
+    const text = search.value.trim().toLowerCase();
+    let total = 0;
+    for (const { group, count } of groups) {
+      const items = [...group.querySelectorAll(".item")];
+      for (const item of items)
+        item.hidden = !item.dataset.search.includes(text) || (onlyStable.checked && item.dataset.stable === "false");
+      const shown = items.filter(item => !item.hidden).length;
+      count.textContent = shown;
+      group.hidden = !shown;
+      if (text) group.open = true;
+      total += shown;
+    }
+    empty.hidden = total > 0;
+  };
+  search.oninput = onlyStable.onchange = update;
+  update();
+}
+
+function addPageObject(code, parent) {
+  const details = box("details", "page-object", parent);
+  add("summary", "Page Object, ready to copy", details);
+  addCode("pre", code, details).tabIndex = 0;
+  copyButton(code, details);
+}
+
+async function call(path, body) {
+  const options = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const response = await fetch(path, body ? options : undefined);
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Invalid request");
+  return data;
+}
+
+async function send(path, body) {
+  try {
+    let reply = await call(path, body);
+    const started = Date.now();
+    const waiting = reply.job ? addMessage(reply.text) : null;
+    waiting?.classList.add("waiting");
+    const text = reply.text;
+    while (reply.job) {
+      waiting.firstChild.textContent = `${text}, ${Math.round((Date.now() - started) / 1000)} seconds`;
+      await new Promise(done => setTimeout(done, 1000));
+      reply = await call("/jobs/" + reply.job);
+    }
+    waiting?.remove();
+    show(reply);
+    if (waiting) await showPast();
+  } catch (error) {
+    chat.querySelector(".waiting")?.remove();
+    addMessage("Error: " + error.message);
+  }
+}
+
+function show(reply) {
+  const message = addMessage(reply.text);
+  if (reply.elements.length) {
+    addElements(reply.elements, message);
+    addPageObject(reply.code, message);
+  } else if (reply.code) {
+    add("pre", reply.code, message).tabIndex = 0;
+  }
+  if (reply.offer) {
+    const button = box("button", "main", message, "Yes, run it (paid)");
+    button.onclick = () => { button.disabled = true; send("/confirm/" + reply.offer, {}); };
+  }
+  if (reply.code) message.previousElementSibling.scrollIntoView({ block: "start" });
+  else message.scrollIntoView({ block: "end" });
+}
+
+async function showPast() {
+  const answers = await call("/history");
+  past.replaceChildren();
+  if (!answers.length) box("li", "none", past, "Finished scans are saved here.");
+  for (const answer of answers) {
+    const row = add("li", "", past);
+    const when = new Date(answer.time).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const title = answer.title.replace("https://", "");
+    const open = box("button", "open", row);
+    open.title = answer.title;
+    add("bdi", title, open);
+    add("small", when + (answer.count ? `, ${answer.count} elements` : ""), open);
+    open.onclick = async () => {
+      aside.classList.remove("show");
+      try {
+        const reply = await call("/history/" + answer.id);
+        addMessage(title, true);
+        show(reply);
+      } catch (error) {
+        addMessage("Error: " + error.message);
+      }
+    };
+    const remove = box("button", "delete", row, "Delete");
+    remove.onclick = async () => {
+      if (remove.textContent === "Delete") return remove.textContent = "Sure?";
+      await fetch("/history/" + answer.id, { method: "DELETE" });
+      showPast();
+    };
+  }
+}
+
+document.querySelector("#open-past").onclick = event =>
+  event.target.setAttribute("aria-expanded", aside.classList.toggle("show"));
+
+function ask(text) {
+  addMessage(text, true);
+  send("/chat", { message: text });
+}
+
+for (const button of document.querySelectorAll("[data-message]")) button.onclick = () => ask(button.dataset.message);
+
+form.onsubmit = event => {
+  event.preventDefault();
+  const text = form.message.value.trim();
+  if (!text) return;
+  form.reset();
+  ask(text);
+};
+
+showPast().catch(error => addMessage("Error: " + error.message));
+</script>
+</body>
+</html>
