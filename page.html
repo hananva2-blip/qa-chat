@@ -23,10 +23,10 @@
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; height: 100dvh; display: grid; grid-template: "side chat" 1fr "side ask" auto / 264px minmax(0, 1fr);
+  body { margin: 0; height: 100dvh; display: grid; grid-template: "nav tools past" 100dvh / 212px minmax(0, 1fr) 264px;
          font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--page); }
-  h1, h2, p { margin: 0; }
-  button, input { font: inherit; color: inherit; }
+  h1, h2, h3, p { margin: 0; }
+  button, input, select { font: inherit; color: inherit; }
   button { padding: 0; background: none; border: 0; border-radius: 6px; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
@@ -35,42 +35,50 @@
   .small { padding: 5px 12px; font-size: 14px; border: 1px solid var(--line); }
   .small:hover { border-color: var(--blue); color: var(--blue); }
 
-  aside { grid-area: side; display: flex; flex-direction: column; min-height: 0; background: var(--side); }
-  h1 { display: flex; align-items: center; gap: 12px; padding: 20px; font-size: 19px; font-weight: 700; }
+  nav { grid-area: nav; padding: 0 12px; overflow-y: auto; background: var(--side); }
+  h1 { display: flex; align-items: center; gap: 12px; padding: 22px 8px 20px; font-size: 19px; font-weight: 700; }
   h1::before { content: ""; width: 10px; height: 10px; background: var(--blue); outline: 3px solid var(--red);
                outline-offset: 4px; margin: 0 4px 0 7px; }
-  h2 { padding: 12px 20px 6px; font-size: 14px; font-weight: 600; color: var(--quiet); }
+  nav a { display: block; padding: 9px 12px; border-radius: 6px; color: inherit; text-decoration: none; font-weight: 500; }
+  nav a:hover { background: light-dark(#dfe4f0, #1f2638); }
+
+  aside { grid-area: past; display: flex; flex-direction: column; min-height: 0; background: var(--side); }
+  aside h2 { padding: 24px 20px 12px; font-size: 17px; font-weight: 700; }
   #past { flex: 1; margin: 0; padding: 0 8px 16px; list-style: none; overflow-y: auto; }
   #past li { position: relative; border-radius: 6px; }
   #past li:hover, #past li:focus-within { background: light-dark(#dfe4f0, #1f2638); }
   #past .open { width: 100%; padding: 8px 12px; text-align: start; }
   #past bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-  #past small { display: block; white-space: nowrap; font-size: 13px; color: var(--quiet); }
+  #past small { display: block; font-size: 13px; color: var(--quiet); }
   #past .delete { position: absolute; right: 6px; top: 6px; padding: 4px 10px; background: var(--side); font-size: 13px; color: var(--quiet); opacity: 0; }
   #past li:hover .delete, #past .delete:focus-visible { opacity: 1; }
   #past .delete:hover { color: var(--red); }
   #past .none { padding: 4px 12px; font-size: 14px; color: var(--quiet); }
   #open-past { display: none; }
 
-  #chat { grid-area: chat; overflow-y: auto; padding: 32px 32px 16px; }
-  #chat > *, body > form > div { max-width: 940px; margin-inline: auto; }
-  #welcome { padding-top: 4vh; }
-  #welcome > p:first-child { max-width: 20ch; font-size: 38px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
-  #welcome ul { margin: 28px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-  #welcome li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 24px;
-                padding: 16px 0; border-bottom: 1px solid var(--line); }
-  #welcome strong { font-weight: 600; }
-  #welcome li p { font-size: 15px; color: var(--quiet); }
-
-  .message { margin-bottom: 32px; }
-  .message > p { white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 500; }
-  .message.mine { scroll-margin-top: 32px; margin-bottom: 12px; padding-left: 14px; border-left: 3px solid var(--blue); }
-  .message.mine > p { font-size: 20px; font-weight: 600; }
-  .message.waiting > p::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 14px 0 5px;
-                                 background: var(--blue); outline: 2px solid var(--red); animation: look 1.2s infinite alternate; }
+  main { grid-area: tools; overflow-y: auto; padding: 8px 40px 60px; scroll-behavior: smooth; }
+  main > section { max-width: 940px; margin-inline: auto; padding: 28px 0; border-bottom: 1px solid var(--line); }
+  main > section:last-child { border: 0; }
+  .title { display: flex; align-items: baseline; gap: 14px; }
+  .title h2 { font-size: 23px; line-height: 1.3; font-weight: 700; letter-spacing: -.01em; }
+  .price { font-size: 14px; font-weight: 600; color: var(--green); }
+  .price.paid { color: var(--orange); }
+  .about { max-width: 68ch; margin: 2px 0 14px; color: var(--quiet); }
+  .run { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+  .run label { flex: 1 1 280px; max-width: 520px; font-size: 14px; font-weight: 600; }
+  .run input, .run select { display: block; width: 100%; height: 46px; margin-top: 4px; font-weight: 400; font-size: 16px; }
+  .run .main { height: 46px; }
+  .run .small { height: 46px; }
+  .result:not(:empty) { margin-top: 24px; padding: 20px 24px; border: 1px solid var(--line); border-radius: 8px; }
+  .result-top { display: flex; align-items: start; justify-content: space-between; gap: 20px; }
+  .result-top p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 18px; font-weight: 600; }
+  .waiting p::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 14px 1px 5px;
+                       background: var(--blue); outline: 2px solid var(--red); animation: look 1.2s infinite alternate; }
   @keyframes look { from { outline-offset: 5px; } to { outline-offset: 1px; } }
-  @media (prefers-reduced-motion: reduce) { .message.waiting > p::before { animation: none; } }
-  .message > .main { margin-top: 14px; }
+  @media (prefers-reduced-motion: reduce) { .waiting p::before { animation: none; } main { scroll-behavior: auto; } }
+  .result > .main { margin-top: 14px; }
+  h3 { margin: 28px 0 4px; font-size: 18px; font-weight: 700; }
+  .hint { color: var(--quiet); }
 
   pre, code { font: 14px/1.6 var(--mono); direction: ltr; text-align: left; }
   code { display: block; overflow-wrap: anywhere; }
@@ -81,7 +89,7 @@
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 16px 0 8px; }
   .tools label { display: flex; align-items: center; gap: 8px; }
   .tools input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--button); }
-  input[type=search], input[name=message] { flex: 1 1 200px; min-width: 0; padding: 9px 14px; background: var(--page);
+  input[type=search], .run input, .run select { flex: 1 1 200px; min-width: 0; padding: 9px 14px; background: var(--page);
                                             border: 1px solid light-dark(#8b95b0, #5d6884); border-radius: 6px; }
   ::placeholder { color: var(--quiet); opacity: 1; }
   summary { padding: 14px 0; font-size: 18px; font-weight: 600; cursor: pointer; border-bottom: 1px solid var(--line); }
@@ -110,6 +118,25 @@
   .test .proof { color: var(--quiet); }
   .test details { grid-column: 1 / -1; }
   .test summary, .file summary { font-size: 15px; padding: 8px 0; border: 0; }
+  .call { border-bottom: 1px solid var(--line); }
+  .call > summary { display: flex; align-items: baseline; gap: 14px; padding: 13px 0; font-size: 16px; border: 0; }
+  .call > summary::before { content: "›"; width: 10px; font-size: 20px; line-height: 1; color: var(--quiet); }
+  .call[open] > summary::before { rotate: 90deg; }
+  .call > summary::-webkit-details-marker { display: none; }
+  .http { width: 62px; margin: 0; font: 700 14px var(--mono); color: var(--blue); }
+  .http.DELETE { color: var(--red); }
+  .path { flex: 1; overflow-wrap: anywhere; font: 500 15px var(--mono); color: var(--text); }
+  .count { font-size: 14px; white-space: nowrap; }
+  .checks { margin: 0 0 16px 24px; padding: 0; list-style: none; }
+  .checks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .checks strong { font-weight: 600; }
+  .cases { grid-column: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+  .cases code { padding: 1px 8px; font-size: 13px; background: var(--side); border-radius: 4px; }
+  .checks .more { grid-area: 1 / 2; align-self: start; }
+  .checks pre { grid-column: 1 / -1; min-width: 0; }
+  .skipped { margin: 8px 0 0; }
+  .skipped dt { font: 500 15px var(--mono); }
+  .skipped dd { margin: 0 0 12px; color: var(--quiet); }
   .file { border-bottom: 1px solid var(--line); }
   .file summary { padding: 14px 0; font-family: var(--mono); }
   .file .copy { margin-bottom: 16px; }
@@ -121,33 +148,36 @@
 
   .empty { padding: 24px 0; color: var(--quiet); }
 
-  body > form { grid-area: ask; padding: 12px 32px 24px; }
-  form > div { display: flex; gap: 10px; }
-  input[name=message] { padding: 12px 16px; }
-
   dialog { max-width: 94vw; padding: 20px; color: inherit; background: var(--page); border: 0; border-radius: 8px; }
   dialog::backdrop { background: rgb(12 17 35 / .7); }
   dialog img { display: block; min-width: min(700px, 86vw); max-width: 100%; max-height: 72vh; object-fit: contain; }
   dialog p { margin-bottom: 14px; font-weight: 600; }
   dialog button { margin-top: 14px; }
 
-  @media (max-width: 860px) {
-    body { grid-template: "side" auto "chat" 1fr "ask" auto / minmax(0, 1fr); }
-    aside { flex-flow: row wrap; align-items: center; justify-content: space-between; padding-right: 16px; }
-    h1 { padding: 14px 16px; }
+  @media (max-width: 1100px) {
+    body { grid-template: "nav" auto "tools" minmax(0, 1fr) / minmax(0, 1fr); }
+    nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding: 0 16px 8px; }
+    nav h1 { flex: 1; padding: 14px 0; }
+    nav div { order: 1; flex: 1 0 100%; display: flex; flex-wrap: wrap; }
+    nav a { padding: 5px 10px; font-size: 15px; }
     #open-past { display: block; }
-    h2, #past { display: none; }
-    aside.show #past { display: block; flex: 1 0 100%; max-height: 50vh; }
+    aside { display: none; position: fixed; inset: 62px 0 0 auto; z-index: 1; width: min(320px, 100vw); border-left: 1px solid var(--line); }
+    aside.show { display: flex; }
     #past .delete { opacity: 1; }
-    #chat { padding: 20px 16px; }
-    body > form { padding: 12px 16px; }
-    #welcome { padding-top: 12px; }
-    #welcome > p:first-child { font-size: 29px; }
+    main { padding: 0 24px 40px; }
     .others { margin-left: 0; }
   }
   @media (max-width: 600px) {
-    .line, .test, #welcome li { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    #welcome li button { justify-self: start; }
+    nav div { display: none; }
+    main { padding: 0 16px 40px; }
+    .result:not(:empty) { padding: 16px 0 0; border-width: 1px 0 0; border-radius: 0; }
+    .run .main, .run .small { flex: 1; }
+    .run label { flex-basis: 100%; }
+    .call > summary { flex-wrap: wrap; gap: 2px 10px; }
+    .path { flex: 1 0 calc(100% - 110px); }
+    .count { margin-left: 92px; }
+    .checks { margin-left: 0; }
+    .line, .test { grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .actions { display: flex; align-items: center; gap: 16px; width: auto; }
     .others li { grid-template-columns: 16px minmax(0, 1fr) auto; }
     .others code { grid-column: 2; }
@@ -156,55 +186,63 @@
 </style>
 </head>
 <body>
-<aside>
+<nav aria-label="Tools">
   <h1>QA chat</h1>
   <button id="open-past" class="small" aria-expanded="false">History</button>
+  <div></div>
+</nav>
+<main></main>
+<aside>
   <h2>History</h2>
   <ul id="past" aria-label="History"></ul>
 </aside>
-<main id="chat" aria-live="polite">
-  <section id="welcome">
-    <p>Five QA tools in one chat</p>
-    <ul>
-      <li><div><strong>Find locators</strong><p>Type any website address. Free.</p></div>
-        <button class="small" data-message="saucedemo.com">Try saucedemo.com</button></li>
-      <li><div><strong>Find flaky tests</strong><p>Runs the tests 20 times and proves why some fail only sometimes. Free.</p></div>
-        <button class="small" data-message="Find flaky tests">Check the demo project</button></li>
-      <li><div><strong>Write API tests</strong><p>Give the address of OpenAPI (Swagger) documentation, get pytest files. Free.</p></div>
-        <button class="small" data-message="Write API tests for the demo shop">Try the demo API</button></li>
-      <li><div><strong>Explain failed tests</strong><p>Running the demo tests is free. The explanation is paid, and asks you first.</p></div>
-        <button class="small" data-message="Why did the tests fail?">Run the demo tests</button></li>
-      <li><div><strong>Write new tests</strong><p>Playwright tests for the demo store. Paid, and asks you first.</p></div>
-        <button class="small" data-message="Write tests for the cart">Write cart tests</button></li>
-    </ul>
-  </section>
-</main>
-<form><div>
-  <input name="message" aria-label="Message" placeholder="Website address or request" maxlength="1000" autocomplete="off" required autofocus>
-  <button class="main">Send</button>
-</div></form>
 <dialog id="zoom" aria-label="Enlarged picture"><p></p><img alt=""><form method="dialog"><button class="small">Close</button></form></dialog>
 <script>
 const zoom = document.querySelector("#zoom");
 const past = document.querySelector("#past");
 const aside = document.querySelector("aside");
 zoom.onclick = event => { if (event.target === zoom) zoom.close(); };
-const chat = document.querySelector("#chat");
-const form = document.querySelector("body > form");
+const main = document.querySelector("main");
+
+// Everything the page can run. Each one gets a section with its own field, button and result.
+const TOOLS = {
+  locators: {
+    title: "Find locators", price: "Free", button: "Scan the page",
+    about: "Scans a web page and gives the most stable Playwright locator for every button, link and field.",
+    label: "Website address", placeholder: "example.com", example: ["Try saucedemo.com", "saucedemo.com"],
+  },
+  write_api_tests: {
+    title: "Write API tests", price: "Free", button: "Write the tests",
+    about: "Reads the OpenAPI (Swagger) documentation of an API and writes pytest tests for every call in it.",
+    label: "Address of the openapi.json file", placeholder: "http://localhost:8000/openapi.json",
+    example: ["Try the demo API", ""],
+  },
+  find_flaky: {
+    title: "Find flaky tests", price: "Free", button: "Run the tests 20 times",
+    about: "Finds tests that sometimes pass and sometimes fail, and proves the cause: test order, random data or short waits.",
+    label: "Project", options: [["", "Demo project"]],
+  },
+  explain_failures: {
+    title: "Explain failed tests", price: "The explanation is paid", button: "Run the demo tests",
+    about: "Runs the tests of a demo store for free, then offers to explain why they failed.",
+  },
+  write_tests: {
+    title: "Write UI tests", price: "Paid", button: "Show the price",
+    about: "An AI agent opens the demo store in a browser and writes Playwright tests for it. It asks before it spends money.",
+    label: "Part of the store", options: [["cart", "Cart"], ["login", "Login"], ["checkout", "Checkout"]],
+  },
+  ask: {
+    title: "Say it in words", button: "Send",
+    about: "Not sure which tool you need? Write it, and the right one runs.",
+    label: "Message", placeholder: "Find flaky tests in my-project",
+  },
+};
 
 function add(tag, text, parent) {
   const element = document.createElement(tag);
   element.textContent = text;
   parent.append(element);
   return element;
-}
-
-function addMessage(text, mine = false) {
-  document.querySelector("#welcome")?.remove();
-  const message = box("div", mine ? "message mine" : "message", chat);
-  add("p", text, message).dir = "auto";
-  message.scrollIntoView({ block: "end" });
-  return message;
 }
 
 // How each locator finds the element
@@ -370,9 +408,58 @@ function addTest(test, parent) {
   add("pre", test.errors.join("\n"), details).tabIndex = 0;
 }
 
-function addFile(file, open, parent) {
-  const details = box("details", "file", parent);
+// One API call: open it to see in words what every test checks
+function addCall(call, open, parent) {
+  const details = box("details", "call", parent);
   details.open = open;
+  const [method, path] = call.call.split(" ");
+  const tests = call.checks.reduce((sum, check) => sum + (check.cases.length || 1), 0);
+  const summary = add("summary", "", details);
+  box("span", "http " + method, summary, method);
+  box("span", "path", summary, path);
+  box("span", "count", summary, tests === 1 ? "1 test" : `${tests} tests`);
+  const list = box("ul", "checks", details);
+  for (const check of call.checks) {
+    const row = add("li", "", list);
+    add("strong", check.title, row);
+    const more = box("button", "more", row, "Show code");
+    if (check.cases.length) {
+      const cases = box("div", "cases", row);
+      check.cases.forEach(text => add("code", text, cases));
+    }
+    const code = addCode("pre", check.code, row);
+    code.tabIndex = 0;
+    code.hidden = true;
+    more.setAttribute("aria-expanded", false);
+    more.onclick = () => {
+      code.hidden = !code.hidden;
+      more.textContent = code.hidden ? "Show code" : "Hide code";
+      more.setAttribute("aria-expanded", !code.hidden);
+    };
+  }
+}
+
+function addApi(reply, parent) {
+  if (reply.calls.length) {
+    add("h3", "What is tested", parent);
+    box("p", "hint", parent, "Open a call to see its tests.");
+    reply.calls.forEach((call, index) => addCall(call, index === 0, parent));
+  }
+  if (reply.skipped.length) {
+    add("h3", "Not tested", parent);
+    const list = box("dl", "skipped", parent);
+    for (const { call, reason } of reply.skipped) {
+      add("dt", call, list);
+      add("dd", reason[0].toUpperCase() + reason.slice(1), list);
+    }
+  }
+  add("h3", "Files", parent);
+  box("p", "hint", parent, "The same tests as pytest files, ready to copy into a project.");
+  reply.files.forEach(file => addFile(file, parent));
+}
+
+function addFile(file, parent) {
+  const details = box("details", "file", parent);
   add("summary", file.name, details);
   addCode("pre", file.code, details).tabIndex = 0;
   copyButton(file.code, details);
@@ -386,49 +473,110 @@ async function call(path, body) {
   return data;
 }
 
-async function send(path, body) {
+// Runs one request, and shows its progress and its answer under the tool
+async function send(tool, path, body) {
+  const { result, buttons } = tool;
+  const mine = tool.last = {};  // a saved answer that is opened meanwhile takes the place of this one
+  buttons.forEach(button => button.disabled = true);
   try {
-    let reply = await call(path, body);
+    let reply = path ? await call(path, body) : body;
+    const { text, job } = reply;
     const started = Date.now();
-    const waiting = reply.job ? addMessage(reply.text) : null;
-    waiting?.classList.add("waiting");
-    const text = reply.text;
     while (reply.job) {
-      waiting.firstChild.textContent = `${text}, ${Math.round((Date.now() - started) / 1000)} seconds`;
+      if (tool.last === mine) {
+        const seconds = Math.round((Date.now() - started) / 1000);
+        if (result.classList.contains("waiting")) result.querySelector("p").textContent = `${text}, ${seconds} seconds`;
+        else addTop(tool, `${text}, 0 seconds`).classList.add("waiting");
+      }
       await new Promise(done => setTimeout(done, 1000));
       reply = await call("/jobs/" + reply.job);
     }
-    waiting?.remove();
-    show(reply);
-    if (waiting) await showPast();
+    if (tool.last === mine) show(tool, reply);
+    if (job) await showPast();
   } catch (error) {
-    chat.querySelector(".waiting")?.remove();
-    addMessage("Error: " + error.message);
+    if (tool.last === mine) addTop(tool, "Error: " + error.message);
+  } finally {
+    buttons.forEach(button => button.disabled = false);
   }
 }
 
-function show(reply) {
-  const message = addMessage(reply.text);
+// Clears the last result, and starts a new one with a line of text
+function addTop({ result, section }, text) {
+  result.replaceChildren();
+  result.classList.remove("waiting");
+  const top = box("div", "result-top", result);
+  add("p", text, top).dir = "auto";
+  section.scrollIntoView({ block: "start" });
+  return result;
+}
+
+function show(tool, reply, title = "") {
+  const result = addTop(tool, title ? `${title}\n${reply.text}` : reply.text);
+  const close = box("button", "small", result.firstChild, "Close");
+  close.onclick = () => result.replaceChildren();
   if (reply.elements.length) {
-    addElements(reply.elements, message);
-    addPageObject(reply.code, message);
+    addElements(reply.elements, result);
+    addPageObject(reply.code, result);
   } else if (reply.code) {
-    add("pre", reply.code, message).tabIndex = 0;
+    add("pre", reply.code, result).tabIndex = 0;
   }
-  reply.tests.forEach(test => addTest(test, message));
-  reply.files.forEach((file, index) => addFile(file, index === 0, message));
+  reply.tests.forEach(test => addTest(test, result));
+  if (reply.files.length) addApi(reply, result);
   if (reply.offer) {
-    const button = box("button", "main", message, "Yes, run it (paid)");
-    button.onclick = () => { button.disabled = true; send("/confirm/" + reply.offer, {}); };
+    const button = box("button", "main", result, "Yes, run it (paid)");
+    button.onclick = () => { button.disabled = true; send(tool, "/confirm/" + reply.offer, {}); };
   }
-  if (reply.code || reply.tests.length || reply.files.length) message.previousElementSibling.scrollIntoView({ block: "start" });
-  else message.scrollIntoView({ block: "end" });
+}
+
+// Sends a message, and the answer opens under the tool that it needs
+async function ask(message) {
+  try {
+    const reply = await call("/chat", { message });
+    if (reply.tool) await send(TOOLS[reply.tool], null, reply);
+    else show(TOOLS.ask, reply);
+  } catch (error) {
+    addTop(TOOLS.ask, "Error: " + error.message);
+  }
+}
+
+// Builds the section of one tool
+function addTool(name, tool) {
+  const link = add("a", tool.title, document.querySelector("nav div"));
+  link.href = "#" + name;
+  const section = tool.section = add("section", "", main);
+  section.id = name;
+  const title = box("div", "title", section);
+  add("h2", tool.title, title).id = name + "-title";
+  section.setAttribute("aria-labelledby", name + "-title");
+  if (tool.price) box("span", tool.price === "Free" ? "price" : "price paid", title, tool.price);
+  box("p", "about", section, tool.about);
+
+  const form = box("form", "run", section);
+  let field;
+  if (tool.label) {
+    const label = add("label", tool.label, form);
+    field = tool.field = add(tool.options ? "select" : "input", "", label);
+    tool.options?.forEach(([value, text]) => field.add(new Option(text, value)));
+    if (!tool.options) Object.assign(field, { placeholder: tool.placeholder, required: true, maxLength: 1000, autocomplete: "off" });
+  }
+  tool.buttons = [box("button", "main", form, tool.button)];
+  const run = value => name === "ask" ? ask(value) : send(tool, "/run", { tool: name, value });
+  form.onsubmit = event => { event.preventDefault(); run(field?.value ?? ""); };
+  if (tool.example) {
+    const [text, value] = tool.example;
+    const example = box("button", "small", form, text);
+    example.type = "button";
+    example.onclick = () => { field.value = value; run(value); };
+    tool.buttons.push(example);
+  }
+  tool.result = box("div", "result", section);
+  tool.result.setAttribute("aria-live", "polite");
 }
 
 async function showPast() {
   const answers = await call("/history");
   past.replaceChildren();
-  if (!answers.length) box("li", "none", past, "Finished results are saved here.");
+  if (!answers.length) box("li", "none", past, "Results are saved here.");
   for (const answer of answers) {
     const row = add("li", "", past);
     const when = new Date(answer.time).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -436,15 +584,16 @@ async function showPast() {
     const open = box("button", "open", row);
     open.title = answer.title;
     add("bdi", title, open);
-    add("small", when + (answer.count ? `, ${answer.count} elements` : ""), open);
+    add("small", `${TOOLS[answer.tool].title}, ${when}`, open);
     open.onclick = async () => {
+      const tool = TOOLS[answer.tool];
       aside.classList.remove("show");
       try {
         const reply = await call("/history/" + answer.id);
-        addMessage(title, true);
-        show(reply);
+        tool.last = {};
+        show(tool, reply, title);
       } catch (error) {
-        addMessage("Error: " + error.message);
+        addTop(tool, "Error: " + error.message);
       }
     };
     const remove = box("button", "delete", row, "Delete");
@@ -459,22 +608,9 @@ async function showPast() {
 document.querySelector("#open-past").onclick = event =>
   event.target.setAttribute("aria-expanded", aside.classList.toggle("show"));
 
-function ask(text) {
-  addMessage(text, true);
-  send("/chat", { message: text });
-}
-
-for (const button of document.querySelectorAll("[data-message]")) button.onclick = () => ask(button.dataset.message);
-
-form.onsubmit = event => {
-  event.preventDefault();
-  const text = form.message.value.trim();
-  if (!text) return;
-  form.reset();
-  ask(text);
-};
-
-showPast().catch(error => addMessage("Error: " + error.message));
+for (const [name, tool] of Object.entries(TOOLS)) addTool(name, tool);
+call("/projects").then(names => names.forEach(name => TOOLS.find_flaky.field.add(new Option(name, name))));
+showPast();
 </script>
 </body>
 </html>

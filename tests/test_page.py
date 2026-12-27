@@ -72,9 +72,9 @@ def page(browser, address, monkeypatch, tmp_path):
     assert errors == []
 
 
-def send(page, message):
-    page.get_by_role("textbox", name="Message").fill(message)
-    page.get_by_role("button", name="Send").click()
+def send(page, address):
+    page.get_by_role("textbox", name="Website address").fill(address)
+    page.get_by_role("button", name="Scan the page").click()
 
 
 def test_best_locator_first_and_the_rest_on_click(page):
@@ -106,7 +106,7 @@ def test_click_on_a_picture_enlarges_it(page, monkeypatch):
 
 def test_history(page):
     past = page.get_by_role("list", name="History")
-    expect(past).to_have_text("Finished results are saved here.")
+    expect(past).to_have_text("Results are saved here.")
     send(page, "example.com")
     expect(past.locator("bdi")).to_have_text(["example.com"])
     page.reload()
@@ -116,7 +116,7 @@ def test_history(page):
     expect(page.locator(".item")).to_have_count(2)
     past.get_by_role("button", name="Delete").click()
     past.get_by_role("button", name="Sure?").click()
-    expect(past).to_have_text("Finished results are saved here.")
+    expect(past).to_have_text("Results are saved here.")
 
 
 def test_history_on_a_phone(page):
@@ -127,10 +127,37 @@ def test_history_on_a_phone(page):
     expect(past).to_be_visible()
 
 
-def test_first_screen_example(page):
+def test_all_tools_are_on_one_page(page):
+    titles = page.locator("main h2").all_text_contents()
+    assert titles[:3] == ["Find locators", "Write API tests", "Find flaky tests"]
+    assert page.locator("nav a").all_text_contents() == titles
+
+
+def test_result_opens_under_its_own_tool(page):
     page.get_by_role("button", name="Try saucedemo.com").click()
-    expect(page.locator(".item")).to_have_count(2)
-    expect(page.locator("#welcome")).to_have_count(0)
+    expect(page.locator("#locators .item")).to_have_count(2)
+    page.get_by_role("button", name="Show the price").click()
+    expect(page.locator("#write_tests .result")).to_contain_text("Write tests for cart?")
+    expect(page.locator("#locators .item")).to_have_count(2)
+    page.locator("#locators").get_by_role("button", name="Close").click()
+    expect(page.locator("#locators .result")).to_be_empty()
+
+
+def test_request_in_words(page, monkeypatch):
+    monkeypatch.setattr(agents, "find_flaky", lambda project, out: (project.name, []))
+    message = page.get_by_role("textbox", name="Message")
+    message.fill("find flaky tests")
+    message.press("Enter")
+    expect(page.locator("#find_flaky .result")).to_contain_text("demo")
+    message.fill("hello")
+    message.press("Enter")
+    expect(page.locator("#ask .result")).to_contain_text("five things")
+
+
+def test_error_is_shown_under_the_tool(page):
+    send(page, "not an address")
+    expect(page.locator("#locators .result")).to_contain_text("Type a website address")
+    expect(page.get_by_role("button", name="Scan the page")).to_be_enabled()
 
 
 def test_groups_by_type(page):
@@ -207,7 +234,7 @@ def test_agent_error(page, monkeypatch):
 
 
 def test_paid_button_without_a_key(page):
-    send(page, "תכתוב טסטים לסל")
+    page.get_by_role("button", name="Show the price").click()
     button = page.get_by_role("button", name="Yes, run it (paid)")
     button.click()
     expect(button).to_be_disabled()
@@ -218,7 +245,7 @@ def test_small_screen_does_not_scroll_sideways(page):
     page.set_viewport_size({"width": 360, "height": 740})
     send(page, "example.com")
     page.get_by_role("button", name="2 more").click()
-    assert page.evaluate("chat.scrollWidth <= chat.clientWidth")
+    assert page.evaluate("main.scrollWidth <= main.clientWidth")
 
 
 def test_flaky_tests_are_shown_with_their_cause(page, monkeypatch):
@@ -234,7 +261,7 @@ def test_flaky_tests_are_shown_with_their_cause(page, monkeypatch):
     }
     broken = test | {"status": "broken", "cause": "", "proof": "", "fix": "", "errors": []}
     monkeypatch.setattr(agents, "find_flaky", lambda project, out: ("1 of 9", [test, broken]))
-    page.get_by_role("button", name="Check the demo project").click()
+    page.get_by_role("button", name="Run the tests 20 times").click()
     first, second = page.locator(".test").nth(0), page.locator(".test").nth(1)
     expect(first).to_contain_text("Depends on another test")
     expect(first).to_contain_text("test_<b>cart</b>")
@@ -243,12 +270,31 @@ def test_flaky_tests_are_shown_with_their_cause(page, monkeypatch):
     expect(second).to_contain_text("Fails every time, so not flaky")
 
 
-def test_api_test_files_can_be_opened_and_copied(page, monkeypatch):
-    files = [{"name": "test_a.py", "code": "a = 1"}, {"name": "test_b.py", "code": "b = 2"}]
-    monkeypatch.setattr(agents, "write_api_tests", lambda url, out: ("Wrote 2 tests", files))
+def test_api_tests_are_explained_in_words(page, monkeypatch):
+    check = {
+        "title": "Refuses bad values",
+        "cases": ["count = 0", "count = 101"],
+        "code": "def a(): 1",
+    }
+    works = {"title": "Works as documented", "cases": [], "code": "def b(): 2"}
+    api = {
+        "calls": [{"call": "POST /orders", "checks": [works, check]}],
+        "skipped": [{"call": "POST /files", "reason": "the body is not JSON"}],
+    }
+    files = [{"name": "test_orders.py", "code": "orders = 1"}]
+    monkeypatch.setattr(agents, "write_api_tests", lambda url, out: ("3 tests", api, files))
     page.get_by_role("button", name="Try the demo API").click()
-    expect(page.get_by_text("a = 1")).to_be_visible()
-    expect(page.get_by_text("b = 2")).to_be_hidden()
-    page.get_by_text("test_b.py").click()
-    page.locator(".file").nth(1).get_by_role("button", name="Copy").click()
-    assert page.evaluate("navigator.clipboard.readText()") == "b = 2"
+
+    call = page.locator(".call")
+    expect(call.locator("summary")).to_have_text("POST/orders3 tests")
+    row = call.get_by_role("listitem").nth(1)
+    expect(row).to_contain_text("Refuses bad values")
+    expect(row.locator(".cases code")).to_have_text(["count = 0", "count = 101"])
+    expect(row.locator("pre")).to_be_hidden()
+    row.get_by_role("button", name="Show code").click()
+    expect(row.locator("pre")).to_have_text("def a(): 1")
+    expect(page.locator(".skipped")).to_contain_text("The body is not JSON")
+
+    page.get_by_text("test_orders.py").click()
+    page.locator(".file").get_by_role("button", name="Copy").click()
+    assert page.evaluate("navigator.clipboard.readText()") == "orders = 1"

@@ -1,3 +1,4 @@
+import json
 import time
 
 import pytest
@@ -55,11 +56,45 @@ def test_flaky_tests_of_the_named_project(api, monkeypatch, tmp_path):
 
 
 def test_api_tests(api, monkeypatch):
+    described = {
+        "calls": [{"call": "GET /a", "checks": [{"title": "Works", "cases": [], "code": "x"}]}],
+        "skipped": [{"call": "GET /b", "reason": "why"}],
+    }
     files = [{"name": "test_orders.py", "code": "def test_order(): ..."}]
-    monkeypatch.setattr(agents, "write_api_tests", lambda url, out: (url, files))
-    reply = say(api, "http://localhost:8000/openapi.json")
-    assert (reply["text"], reply["files"]) == ("http://localhost:8000/openapi.json", files)
-    assert api.get("/history").json()[0]["title"].startswith("API tests for http://localhost")
+    monkeypatch.setattr(agents, "write_api_tests", lambda url, out: (url, described, files))
+    address = "http://localhost:8000/openapi.json"
+    reply = say(api, address)
+    assert (reply["text"], reply["files"], reply["tool"]) == (address, files, "write_api_tests")
+    assert (reply["calls"], reply["skipped"]) == (described["calls"], described["skipped"])
+    assert api.get("/history").json()[0]["tool"] == "write_api_tests"
+
+
+@pytest.mark.parametrize(
+    ("tool", "value", "status"),
+    [
+        ("locators", "", 422),
+        ("locators", "no address", 422),
+        ("write_api_tests", "no address", 422),
+        ("find_flaky", "../../etc", 404),
+        ("delete_everything", "", 422),
+    ],
+)
+def test_run_with_a_bad_value(api, tool, value, status):
+    assert api.post("/run", json={"tool": tool, "value": value}).status_code == status
+
+
+def test_paid_tool_from_the_page_is_only_offered(api):
+    reply = api.post("/run", json={"tool": "write_tests", "value": "cart"}).json()
+    assert reply["offer"] and not reply["job"]
+
+
+def test_old_answer_without_a_tool_still_opens(api, tmp_path):
+    (tmp_path / "0000beef").mkdir()
+    old = {"title": "a.com", "time": "2026-12-26T10:00:00"}
+    old["reply"] = {"text": "one", "elements": [BUTTON], "code": "x"}
+    (tmp_path / "0000beef" / "answer.json").write_text(json.dumps(old))
+    assert api.get("/history").json()[0]["tool"] == "locators"
+    assert api.get("/history/0000beef").json()["tool"] == "locators"
 
 
 def test_agent_error_is_shown(api, monkeypatch):

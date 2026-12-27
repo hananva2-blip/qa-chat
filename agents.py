@@ -95,12 +95,16 @@ def explain_failures(out):
     return read_report(report)
 
 
+def projects():
+    """The projects that have tests, next to this one."""
+    return sorted(folder.parent.name for folder in PROJECTS.glob("[!.]*/tests"))
+
+
 def project_in(message):
-    """The project that the message names: a folder with tests, next to this one."""
-    for word in re.findall(r"[a-z0-9][\w-]+", message, re.I | re.A):
-        if (PROJECTS / word / "tests").is_dir():
-            return PROJECTS / word
-    return FLAKY / "demo"
+    """The project that the message names, or the demo."""
+    words = re.findall(r"[\w-]+", message)
+    named = [name for name in projects() if name in words]
+    return PROJECTS / named[0] if named else FLAKY / "demo"
 
 
 def find_flaky(project, out):
@@ -123,20 +127,20 @@ def find_flaky(project, out):
 
 
 def write_api_tests(url, out):
-    """Returns a short summary and the test files."""
-    tests = out / "tests"
+    """Returns a short summary, the API calls with their checks, and the test files."""
+    tests, described = out / "tests", out / "described.json"
     source = url or API / "demo" / "openapi.json"
-    printed = run([python(API), "main.py", source, "--out", tests], API)
+    run([python(API), "main.py", source, "--out", tests, "--json", described], API)
+    api = json.loads(described.read_text(encoding="utf-8"))
     files = [
         {"name": file.name, "code": file.read_text(encoding="utf-8")}
         for file in [*sorted(tests.glob("test_*.py")), tests / "conftest.py", tests / "helpers.py"]
     ]
-    count = printed.split()[0]
-    skipped = [line for line in printed.splitlines() if line.startswith("no tests for")]
-    summary = f"Wrote {count} tests. They are in results/{out.name}/tests"
-    if skipped:
-        summary += "\n\nCalls without tests:\n" + "\n".join(line[13:] for line in skipped)
-    return summary, files
+    # A check with several cases is several tests
+    checks = [check for call in api["calls"] for check in call["checks"]]
+    count = sum(len(check["cases"]) or 1 for check in checks)
+    summary = f"Wrote {count} tests for {len(api['calls'])} API calls."
+    return summary, api, files
 
 
 def write_tests(story, out):

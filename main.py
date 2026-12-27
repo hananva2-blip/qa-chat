@@ -5,7 +5,7 @@ import re
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import anthropic
 from fastapi import FastAPI, HTTPException
@@ -29,8 +29,16 @@ jobs: dict[str, Future] = {}
 offers: dict[str, tuple] = {}  # paid steps that wait for the user's click
 
 
+Tool = Literal["locators", "find_flaky", "write_api_tests", "explain_failures", "write_tests"]
+
+
 class Message(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
+
+
+class Run(BaseModel):
+    tool: Tool
+    value: str = Field(default="", max_length=1000)  # an address, a project or a story
 
 
 class Element(BaseModel):
@@ -53,6 +61,22 @@ class UnstableTest(BaseModel):
     errors: list[str]
 
 
+class Check(BaseModel):
+    title: str
+    cases: list[str]
+    code: str
+
+
+class ApiCall(BaseModel):
+    call: str  # POST /orders
+    checks: list[Check]
+
+
+class Skipped(BaseModel):
+    call: str
+    reason: str
+
+
 class File(BaseModel):
     name: str
     code: str
@@ -60,8 +84,11 @@ class File(BaseModel):
 
 class Reply(BaseModel):
     text: str
+    tool: Tool | Literal[""] = ""  # which part of the page shows it
     elements: list[Element] = []
     tests: list[UnstableTest] = []
+    calls: list[ApiCall] = []
+    skipped: list[Skipped] = []
     files: list[File] = []
     code: str = ""
     job: str = ""  # still running: ask /jobs/{job}
@@ -86,7 +113,8 @@ def new_folder() -> Path:
     return folder
 
 
-def keep(folder, title, reply) -> Reply:
+def keep(folder, title, tool, reply) -> Reply:
+    reply.tool = tool
     history.save(folder, title, reply.model_dump())
     return reply
 
@@ -96,7 +124,7 @@ def find_locators(url) -> Reply:
     summary, elements, code = agents.find_locators(url, out)
     if not elements:
         return Reply(text="No buttons, links or fields were found. The page may need a login.")
-    return keep(out, url, Reply(text=summary, elements=elements, code=code))
+    return keep(out, url, "locators", Reply(text=summary, elements=elements, code=code))
 
 
 def run_demo_tests() -> Reply:
@@ -112,27 +140,31 @@ def run_demo_tests() -> Reply:
 
 def explain_failures(out) -> Reply:
     reply = Reply(text="Here is what the agent found:", code=agents.explain_failures(out))
-    return keep(out, "Why the demo tests failed", reply)
+    return keep(out, "Why the demo tests failed", "explain_failures", reply)
 
 
 def write_tests(story) -> Reply:
     out = new_folder()
     report, code = agents.write_tests(story, out)
     text = "The agent is done. The report comes first, then the tests:"
-    return keep(out, f"Tests for {story}", Reply(text=text, code=f"{report}\n{code}"))
+    return keep(
+        out, f"Tests for {story}", "write_tests", Reply(text=text, code=f"{report}\n{code}")
+    )
 
 
 def find_flaky(project) -> Reply:
     out = new_folder()
     summary, tests = agents.find_flaky(project, out)
-    return keep(out, f"Flaky tests in {project.name}", Reply(text=summary, tests=tests))
+    reply = Reply(text=summary, tests=tests)
+    return keep(out, f"Flaky tests in {project.name}", "find_flaky", reply)
 
 
 def write_api_tests(url) -> Reply:
     out = new_folder()
-    summary, files = agents.write_api_tests(url, out)
+    summary, api, files = agents.write_api_tests(url, out)
     title = f"API tests for {url or 'the demo shop'}"
-    return keep(out, title, Reply(text=summary, files=files))
+    reply = Reply(text=summary, files=files, **api)
+    return keep(out, title, "write_api_tests", reply)
 
 
 @app.get("/")
@@ -152,21 +184,48 @@ def chat(body: Message) -> Reply:
     except anthropic.AnthropicError as error:
         raise HTTPException(503, "The model is not available right now") from error
 
-    if request.action == "locators" and request.url.startswith(("http://", "https://")):
-        return start(f"Scanning {request.url}", find_locators, request.url)
-    if request.action == "explain_failures":
-        return start("Running the demo tests", run_demo_tests)
-    if request.action == "find_flaky":
-        project = agents.project_in(body.message)
+    if request.action == "help":
+        return Reply(text=request.answer or bot.HELP)
+    return run(request, agents.project_in(body.message))
+
+
+@app.post("/run")
+def run_tool(body: Run) -> Reply:
+    """The same tools without a message: the page says exactly what to run."""
+    value = body.value.strip()
+    if body.tool == "find_flaky" and value and value not in agents.projects():
+        raise HTTPException(404, f"No project with tests in the folder {value}")
+    if body.tool == "write_api_tests" and value and not bot.address(value):
+        raise HTTPException(422, "Type a full address, such as http://localhost:8000/openapi.json")
+    story = value if value in bot.STORIES else ""
+    request = bot.Request(action=body.tool, url=bot.address(value), story=story)
+    return run(request, agents.project_in(value))
+
+
+def run(request: bot.Request, project: Path) -> Reply:
+    """Starts a free tool, or offers a paid one."""
+    reply = Reply(text=bot.HELP)
+    if request.action == "locators":
+        if not re.match("https?://", request.url):
+            raise HTTPException(422, "Type a website address, such as example.com")
+        reply = start(f"Scanning {request.url}", find_locators, request.url)
+    elif request.action == "find_flaky":
         text = f"Running the tests in {project.name} {agents.FLAKY_RUNS} times"
-        return start(text, find_flaky, project)
-    if request.action == "write_api_tests" and re.match("https?://|$", request.url):
+        reply = start(text, find_flaky, project)
+    elif request.action == "write_api_tests" and re.match("https?://|$", request.url):
         text = f"Writing API tests for {request.url or 'the demo shop'}"
-        return start(text, write_api_tests, request.url)
-    if request.action == "write_tests" and request.story:
+        reply = start(text, write_api_tests, request.url)
+    elif request.action == "explain_failures":
+        reply = start("Running the demo tests", run_demo_tests)
+    elif request.action == "write_tests" and request.story:
         text = f"Write tests for {request.story}? This costs up to about ${agents.MAX_WRITER_COST}."
-        return offer(text, write_tests, request.story)
-    return Reply(text=request.answer or bot.HELP)
+        reply = offer(text, write_tests, request.story)
+    return reply.model_copy(update={"tool": request.action})
+
+
+@app.get("/projects")
+def get_projects() -> list[str]:
+    return agents.projects()
 
 
 @app.post("/confirm/{key}")

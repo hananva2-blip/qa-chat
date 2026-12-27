@@ -16,9 +16,21 @@ def save(folder: Path, title: str, reply: dict) -> None:
 
 def read(folder: Path) -> dict | None:
     try:
-        return json.loads((folder / FILE).read_text(encoding="utf-8"))
+        answer = json.loads((folder / FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None  # missing or damaged
+    if not answer["reply"].get("tool"):
+        answer["reply"]["tool"] = guess_tool(answer["reply"])
+    return answer
+
+
+def guess_tool(reply: dict) -> str:
+    """For answers from before the tool was saved."""
+    if reply.get("tests"):
+        return "find_flaky"
+    if reply.get("files"):
+        return "write_api_tests"
+    return "locators" if reply["elements"] else "explain_failures"
 
 
 def list_answers(results: Path) -> list[dict]:
@@ -32,6 +44,7 @@ def list_answers(results: Path) -> list[dict]:
                     "id": file.parent.name,
                     "title": answer["title"],
                     "time": answer["time"],
+                    "tool": answer["reply"]["tool"],
                     "count": count,
                 }
             )

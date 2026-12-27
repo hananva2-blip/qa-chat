@@ -60,12 +60,18 @@ def understand(message: str) -> Request:
     return match_words(message)
 
 
+def address(text: str) -> str:
+    """The first website address in the text, or an empty string."""
+    found = URL.search(text)
+    if not found:
+        return ""
+    url = found.group().rstrip(".,?!")
+    return url if "://" in url else f"https://{url}"
+
+
 def match_words(message: str) -> Request:
     text = message.lower()
-    url = ""
-    if found := URL.search(message):
-        url = found.group().rstrip(".,?!")
-        url = url if "://" in url else f"https://{url}"
+    url = address(message)
     if url.endswith(".json") or API.search(URL.sub("", message)):
         return Request(action="write_api_tests", url=url)
     if url:
