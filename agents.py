@@ -1,8 +1,9 @@
-"""Runs the three agents. Each one is its own project with its own Python environment."""
+"""Runs the tools. Each one is its own project with its own Python environment."""
 
 import base64
 import json
 import os
+import re
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -11,10 +12,13 @@ PROJECTS = Path(os.getenv("AGENTS_DIR", Path(__file__).parent.parent)).resolve()
 LOCATOR = PROJECTS / "locator-agent"
 FAILURE = PROJECTS / "test-failure-agent"
 WRITER = PROJECTS / "test-writer-agent"
+FLAKY = PROJECTS / "flaky-test-finder"
+API = PROJECTS / "api-test-generator"
 DEMO_TESTS = FAILURE / "evals" / "shop"  # a small shop with tests that fail on purpose
 MAX_FAILURES = 3
 MAX_ELEMENTS = 150  # news sites can have almost 1,000
 MAX_WRITER_COST = 1.5  # dollars
+FLAKY_RUNS = 20
 
 
 class AgentError(Exception):
@@ -89,6 +93,50 @@ def explain_failures(out):
     command += ["--out", report, "--max-failures", MAX_FAILURES]
     run(command, FAILURE, timeout=900, paid=True, ok=(0, 1))  # 1 = the report explains the problem
     return read_report(report)
+
+
+def project_in(message):
+    """The project that the message names: a folder with tests, next to this one."""
+    for word in re.findall(r"[a-z0-9][\w-]+", message, re.I | re.A):
+        if (PROJECTS / word / "tests").is_dir():
+            return PROJECTS / word
+    return FLAKY / "demo"
+
+
+def find_flaky(project, out):
+    """Runs the project's tests many times. Returns a short summary and the unstable tests."""
+    results = out / "results.json"
+    command = [python(FLAKY), "main.py", project, "--runs", FLAKY_RUNS]
+    command += ["--report", out / "report.html", "--json", results]
+    run(command, FLAKY, timeout=1800, ok=(0, 1))  # 1 = something is flaky
+    if not results.exists():
+        raise AgentError("The flaky test finder stopped before it had results")
+    tests = json.loads(results.read_text(encoding="utf-8"))
+    flaky = [test for test in tests if test["status"] == "flaky"]
+    broken = [test for test in tests if test["status"] == "broken"]
+    summary = f"{len(flaky)} of {len(tests)} tests in {project.name} are flaky."
+    if broken:
+        summary += f" {len(broken)} more fail every time, so they are broken and not flaky."
+    if not flaky:
+        summary += f" {FLAKY_RUNS} runs can still miss a test that fails rarely."
+    return summary, sorted(flaky, key=lambda test: -test["fail_rate"]) + broken
+
+
+def write_api_tests(url, out):
+    """Returns a short summary and the test files."""
+    tests = out / "tests"
+    source = url or API / "demo" / "openapi.json"
+    printed = run([python(API), "main.py", source, "--out", tests], API)
+    files = [
+        {"name": file.name, "code": file.read_text(encoding="utf-8")}
+        for file in [*sorted(tests.glob("test_*.py")), tests / "conftest.py", tests / "helpers.py"]
+    ]
+    count = printed.split()[0]
+    skipped = [line for line in printed.splitlines() if line.startswith("no tests for")]
+    summary = f"Wrote {count} tests. They are in results/{out.name}/tests"
+    if skipped:
+        summary += "\n\nCalls without tests:\n" + "\n".join(line[13:] for line in skipped)
+    return summary, files
 
 
 def write_tests(story, out):

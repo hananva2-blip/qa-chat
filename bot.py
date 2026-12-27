@@ -1,4 +1,4 @@
-"""Understands what the user wants: which agent to run, and on what.
+"""Understands what the user wants: which tool to run, and on what.
 
 CHAT_MODE=fake (default) matches keywords and is free. CHAT_MODE=real asks Claude (paid).
 """
@@ -11,15 +11,19 @@ import anthropic
 from pydantic import BaseModel
 
 MODEL = "claude-opus-5-6"
-HELP = """I can help with three things:
+HELP = """I can help with five things:
 1. Find locators: type a website address, for example saucedemo.com
 2. Explain failed tests: "Why did the tests fail?"
-3. Write tests for the demo store: "Write tests for the cart" (or login, or checkout)"""
+3. Write tests for the demo store: "Write tests for the cart" (or login, or checkout)
+4. Find flaky tests: "Find flaky tests", or "Find flaky tests in <project folder>"
+5. Write API tests from OpenAPI (Swagger) documentation: type the address of openapi.json"""
 
 URL = re.compile(
     r"https?://[^\s\"'<>]+|(?<![a-z0-9@.])(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}\b(?:/[^\s\"'<>]*)?",
     re.I,
 )
+FLAKY = ("flaky", "פלייקי", "לא יציב", "לפעמים")
+API = re.compile(r"\b(api|openapi|swagger)\b|סוואגר", re.I | re.A)
 FAILED = ("נכשל", "נפל", "fail")
 WRITE = ("תכתוב", "כתוב", "לכתוב", "write")
 STORIES = {
@@ -28,10 +32,13 @@ STORIES = {
     "checkout": ("תשלום", "קופה", "checkout"),
 }
 
-SYSTEM = f"""You are the chat in front of three QA agents. Choose what the user wants:
+SYSTEM = f"""You are the chat in front of five QA tools. Choose what the user wants:
 - locators: find locators on a web page. Put the address in `url`.
 - explain_failures: run the demo tests and explain why they failed.
 - write_tests: write Playwright tests for the demo shop. Put cart, login or checkout in `story`.
+- find_flaky: find tests that sometimes pass and sometimes fail.
+- write_api_tests: write tests from OpenAPI (Swagger) documentation. Put its address in `url`,
+  or leave it empty for the demo API.
 - help: anything else, or when the address or story is missing. Reply shortly in `answer`,
   in the user's language.
 What the chat can do:
@@ -39,7 +46,9 @@ What the chat can do:
 
 
 class Request(BaseModel):
-    action: Literal["locators", "explain_failures", "write_tests", "help"]
+    action: Literal[
+        "locators", "explain_failures", "write_tests", "find_flaky", "write_api_tests", "help"
+    ]
     url: str = ""
     story: Literal["cart", "login", "checkout", ""] = ""
     answer: str = ""
@@ -53,9 +62,16 @@ def understand(message: str) -> Request:
 
 def match_words(message: str) -> Request:
     text = message.lower()
+    url = ""
     if found := URL.search(message):
         url = found.group().rstrip(".,?!")
-        return Request(action="locators", url=url if "://" in url else f"https://{url}")
+        url = url if "://" in url else f"https://{url}"
+    if url.endswith(".json") or API.search(URL.sub("", message)):
+        return Request(action="write_api_tests", url=url)
+    if url:
+        return Request(action="locators", url=url)
+    if any(word in text for word in FLAKY):
+        return Request(action="find_flaky")
     if any(word in text for word in FAILED):
         return Request(action="explain_failures")
     if any(word in text for word in WRITE):

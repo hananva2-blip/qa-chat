@@ -1,6 +1,7 @@
 """The chat server. Run: uvicorn main:app --port 8010"""
 
 import os
+import re
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
@@ -41,9 +42,27 @@ class Element(BaseModel):
     image: str
 
 
+class UnstableTest(BaseModel):
+    name: str
+    status: str  # flaky, or broken when it always fails
+    cause: str
+    proof: str
+    fix: str
+    fail_rate: float
+    history: list[bool | None]  # one for each run, None = did not run
+    errors: list[str]
+
+
+class File(BaseModel):
+    name: str
+    code: str
+
+
 class Reply(BaseModel):
     text: str
     elements: list[Element] = []
+    tests: list[UnstableTest] = []
+    files: list[File] = []
     code: str = ""
     job: str = ""  # still running: ask /jobs/{job}
     offer: str = ""  # a paid step: runs only after /confirm/{offer}
@@ -103,6 +122,19 @@ def write_tests(story) -> Reply:
     return keep(out, f"Tests for {story}", Reply(text=text, code=f"{report}\n{code}"))
 
 
+def find_flaky(project) -> Reply:
+    out = new_folder()
+    summary, tests = agents.find_flaky(project, out)
+    return keep(out, f"Flaky tests in {project.name}", Reply(text=summary, tests=tests))
+
+
+def write_api_tests(url) -> Reply:
+    out = new_folder()
+    summary, files = agents.write_api_tests(url, out)
+    title = f"API tests for {url or 'the demo shop'}"
+    return keep(out, title, Reply(text=summary, files=files))
+
+
 @app.get("/")
 def page():
     return FileResponse(HERE / "page.html")
@@ -124,6 +156,13 @@ def chat(body: Message) -> Reply:
         return start(f"Scanning {request.url}", find_locators, request.url)
     if request.action == "explain_failures":
         return start("Running the demo tests", run_demo_tests)
+    if request.action == "find_flaky":
+        project = agents.project_in(body.message)
+        text = f"Running the tests in {project.name} {agents.FLAKY_RUNS} times"
+        return start(text, find_flaky, project)
+    if request.action == "write_api_tests" and re.match("https?://|$", request.url):
+        text = f"Writing API tests for {request.url or 'the demo shop'}"
+        return start(text, write_api_tests, request.url)
     if request.action == "write_tests" and request.story:
         text = f"Write tests for {request.story}? This costs up to about ${agents.MAX_WRITER_COST}."
         return offer(text, write_tests, request.story)

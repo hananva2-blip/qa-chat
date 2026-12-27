@@ -54,9 +54,9 @@
 
   #chat { grid-area: chat; overflow-y: auto; padding: 32px 32px 16px; }
   #chat > *, body > form > div { max-width: 940px; margin-inline: auto; }
-  #welcome { padding-top: 10vh; }
+  #welcome { padding-top: 4vh; }
   #welcome > p:first-child { max-width: 20ch; font-size: 38px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
-  #welcome ul { margin: 36px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+  #welcome ul { margin: 28px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
   #welcome li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 24px;
                 padding: 16px 0; border-bottom: 1px solid var(--line); }
   #welcome strong { font-weight: 600; }
@@ -105,6 +105,20 @@
   .others { margin: 14px 0 0 240px; padding: 0; list-style: none; }
   .others li { display: grid; grid-template-columns: 16px 104px minmax(0, 1fr) 92px; align-items: center; gap: 12px;
                padding: 8px 0; border-top: 1px solid var(--line); }
+  .test { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 8px 32px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+  .test strong { font-weight: 600; }
+  .test .proof { color: var(--quiet); }
+  .test details { grid-column: 1 / -1; }
+  .test summary, .file summary { font-size: 15px; padding: 8px 0; border: 0; }
+  .file { border-bottom: 1px solid var(--line); }
+  .file summary { padding: 14px 0; font-family: var(--mono); }
+  .file .copy { margin-bottom: 16px; }
+  .runs { display: flex; align-items: end; gap: 2px; height: 40px; }
+  .runs i { flex: 1; max-width: 14px; height: 35%; background: var(--green); }
+  .runs i.fail { height: 100%; background: var(--red); }
+  .runs i.none { height: 2px; background: var(--line); }
+  .rate { margin-top: 4px; font-size: 14px; color: var(--quiet); }
+
   .empty { padding: 24px 0; color: var(--quiet); }
 
   body > form { grid-area: ask; padding: 12px 32px 24px; }
@@ -132,7 +146,8 @@
     .others { margin-left: 0; }
   }
   @media (max-width: 600px) {
-    .line { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .line, .test, #welcome li { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    #welcome li button { justify-self: start; }
     .actions { display: flex; align-items: center; gap: 16px; width: auto; }
     .others li { grid-template-columns: 16px minmax(0, 1fr) auto; }
     .others code { grid-column: 2; }
@@ -149,10 +164,14 @@
 </aside>
 <main id="chat" aria-live="polite">
   <section id="welcome">
-    <p>Find a stable locator for every element on a page</p>
+    <p>Five QA tools in one chat</p>
     <ul>
       <li><div><strong>Find locators</strong><p>Type any website address. Free.</p></div>
         <button class="small" data-message="saucedemo.com">Try saucedemo.com</button></li>
+      <li><div><strong>Find flaky tests</strong><p>Runs the tests 20 times and proves why some fail only sometimes. Free.</p></div>
+        <button class="small" data-message="Find flaky tests">Check the demo project</button></li>
+      <li><div><strong>Write API tests</strong><p>Give the address of OpenAPI (Swagger) documentation, get pytest files. Free.</p></div>
+        <button class="small" data-message="Write API tests for the demo shop">Try the demo API</button></li>
       <li><div><strong>Explain failed tests</strong><p>Running the demo tests is free. The explanation is paid, and asks you first.</p></div>
         <button class="small" data-message="Why did the tests fail?">Run the demo tests</button></li>
       <li><div><strong>Write new tests</strong><p>Playwright tests for the demo store. Paid, and asks you first.</p></div>
@@ -327,6 +346,38 @@ function addPageObject(code, parent) {
   copyButton(code, details);
 }
 
+const CAUSES = {
+  order: "Depends on another test", random: "Random data",
+  waiting: "Does not wait long enough", unknown: "Cause not found",
+};
+
+// The cause, the proof, and one bar for each run: a tall red bar is a run that failed
+function addTest(test, parent) {
+  const item = box("div", "test", parent);
+  const about = add("div", "", item);
+  add("strong", CAUSES[test.cause] ?? "Fails every time, so not flaky", about);
+  add("code", test.name, about);
+  if (test.proof) box("p", "proof", about, test.proof);
+  if (test.fix) add("p", (test.cause === "unknown" ? "Next step: " : "Fix: ") + test.fix, about);
+  const side = add("div", "", item);
+  const runs = box("div", "runs", side);
+  runs.ariaHidden = true;
+  for (const passed of test.history) box("i", passed ? "pass" : passed === null ? "none" : "fail", runs);
+  box("p", "rate", side, `Failed ${Math.round(test.fail_rate * 100)}% of the runs`);
+  if (!test.errors.length) return;
+  const details = add("details", "", item);
+  add("summary", "Error", details);
+  add("pre", test.errors.join("\n"), details).tabIndex = 0;
+}
+
+function addFile(file, open, parent) {
+  const details = box("details", "file", parent);
+  details.open = open;
+  add("summary", file.name, details);
+  addCode("pre", file.code, details).tabIndex = 0;
+  copyButton(file.code, details);
+}
+
 async function call(path, body) {
   const options = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
   const response = await fetch(path, body ? options : undefined);
@@ -364,18 +415,20 @@ function show(reply) {
   } else if (reply.code) {
     add("pre", reply.code, message).tabIndex = 0;
   }
+  reply.tests.forEach(test => addTest(test, message));
+  reply.files.forEach((file, index) => addFile(file, index === 0, message));
   if (reply.offer) {
     const button = box("button", "main", message, "Yes, run it (paid)");
     button.onclick = () => { button.disabled = true; send("/confirm/" + reply.offer, {}); };
   }
-  if (reply.code) message.previousElementSibling.scrollIntoView({ block: "start" });
+  if (reply.code || reply.tests.length || reply.files.length) message.previousElementSibling.scrollIntoView({ block: "start" });
   else message.scrollIntoView({ block: "end" });
 }
 
 async function showPast() {
   const answers = await call("/history");
   past.replaceChildren();
-  if (!answers.length) box("li", "none", past, "Finished scans are saved here.");
+  if (!answers.length) box("li", "none", past, "Finished results are saved here.");
   for (const answer of answers) {
     const row = add("li", "", past);
     const when = new Date(answer.time).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

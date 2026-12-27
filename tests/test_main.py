@@ -46,6 +46,22 @@ def test_url_goes_to_the_locator_agent(api, monkeypatch):
     assert reply["code"] == "class LoginPage:"
 
 
+def test_flaky_tests_of_the_named_project(api, monkeypatch, tmp_path):
+    (tmp_path / "my-shop" / "tests").mkdir(parents=True)
+    monkeypatch.setattr(agents, "PROJECTS", tmp_path)
+    monkeypatch.setattr(agents, "find_flaky", lambda project, out: (str(project), []))
+    assert say(api, "Find flaky tests in my-shop")["text"] == str(tmp_path / "my-shop")
+    assert say(api, "Find flaky tests in ../../etc")["text"] == str(agents.FLAKY / "demo")
+
+
+def test_api_tests(api, monkeypatch):
+    files = [{"name": "test_orders.py", "code": "def test_order(): ..."}]
+    monkeypatch.setattr(agents, "write_api_tests", lambda url, out: (url, files))
+    reply = say(api, "http://localhost:8000/openapi.json")
+    assert (reply["text"], reply["files"]) == ("http://localhost:8000/openapi.json", files)
+    assert api.get("/history").json()[0]["title"].startswith("API tests for http://localhost")
+
+
 def test_agent_error_is_shown(api, monkeypatch):
     def broken(url, out):
         raise agents.AgentError("ERR_NAME_NOT_RESOLVED")

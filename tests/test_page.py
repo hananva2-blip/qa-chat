@@ -106,7 +106,7 @@ def test_click_on_a_picture_enlarges_it(page, monkeypatch):
 
 def test_history(page):
     past = page.get_by_role("list", name="History")
-    expect(past).to_have_text("Finished scans are saved here.")
+    expect(past).to_have_text("Finished results are saved here.")
     send(page, "example.com")
     expect(past.locator("bdi")).to_have_text(["example.com"])
     page.reload()
@@ -116,7 +116,7 @@ def test_history(page):
     expect(page.locator(".item")).to_have_count(2)
     past.get_by_role("button", name="Delete").click()
     past.get_by_role("button", name="Sure?").click()
-    expect(past).to_have_text("Finished scans are saved here.")
+    expect(past).to_have_text("Finished results are saved here.")
 
 
 def test_history_on_a_phone(page):
@@ -219,3 +219,36 @@ def test_small_screen_does_not_scroll_sideways(page):
     send(page, "example.com")
     page.get_by_role("button", name="2 more").click()
     assert page.evaluate("chat.scrollWidth <= chat.clientWidth")
+
+
+def test_flaky_tests_are_shown_with_their_cause(page, monkeypatch):
+    test = {
+        "name": "test_<b>cart</b>",
+        "status": "flaky",
+        "cause": "order",
+        "proof": "It fails after test_login.",
+        "fix": "Clean the cart.",
+        "fail_rate": 0.25,
+        "history": [True, True, False, None, True],
+        "errors": ["AssertionError"],
+    }
+    broken = test | {"status": "broken", "cause": "", "proof": "", "fix": "", "errors": []}
+    monkeypatch.setattr(agents, "find_flaky", lambda project, out: ("1 of 9", [test, broken]))
+    page.get_by_role("button", name="Check the demo project").click()
+    first, second = page.locator(".test").nth(0), page.locator(".test").nth(1)
+    expect(first).to_contain_text("Depends on another test")
+    expect(first).to_contain_text("test_<b>cart</b>")
+    expect(first).to_contain_text("Failed 25% of the runs")
+    expect(first.locator(".runs .fail")).to_have_count(1)
+    expect(second).to_contain_text("Fails every time, so not flaky")
+
+
+def test_api_test_files_can_be_opened_and_copied(page, monkeypatch):
+    files = [{"name": "test_a.py", "code": "a = 1"}, {"name": "test_b.py", "code": "b = 2"}]
+    monkeypatch.setattr(agents, "write_api_tests", lambda url, out: ("Wrote 2 tests", files))
+    page.get_by_role("button", name="Try the demo API").click()
+    expect(page.get_by_text("a = 1")).to_be_visible()
+    expect(page.get_by_text("b = 2")).to_be_hidden()
+    page.get_by_text("test_b.py").click()
+    page.locator(".file").nth(1).get_by_role("button", name="Copy").click()
+    assert page.evaluate("navigator.clipboard.readText()") == "b = 2"

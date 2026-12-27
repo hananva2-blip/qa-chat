@@ -16,6 +16,16 @@ import bot
         ("write tests for login", "write_tests", "login"),
         ("תכתוב טסטים", "help", ""),
         ("שלום", "help", ""),
+        ("Find flaky tests in qa-chat", "find_flaky", ""),
+        ("איזה טסטים נכשלים לפעמים?", "find_flaky", ""),
+        ("Write API tests", "write_api_tests", ""),
+        (
+            "http://localhost:8000/openapi.json",
+            "write_api_tests",
+            "http://localhost:8000/openapi.json",
+        ),
+        ("write api tests for shop.com/docs", "write_api_tests", "https://shop.com/docs"),
+        ("https://api.example.com", "locators", "https://api.example.com"),
     ],
 )
 def test_match_words(message, action, value):
