@@ -129,14 +129,14 @@ def test_history_on_a_phone(page):
 
 def test_all_tools_are_on_one_page(page):
     titles = page.locator("main h2").all_text_contents()
-    assert titles[:3] == ["Find locators", "Write API tests", "Find flaky tests"]
+    assert titles[:3] == ["Find locators", "Write API tests", "Write test cases"]
     assert page.locator("nav a").all_text_contents() == titles
 
 
 def test_result_opens_under_its_own_tool(page):
     page.get_by_role("button", name="Try saucedemo.com").click()
     expect(page.locator("#locators .item")).to_have_count(2)
-    page.get_by_role("button", name="Show the price").click()
+    page.locator("#write_tests").get_by_role("button", name="Show the price").click()
     expect(page.locator("#write_tests .result")).to_contain_text("Write tests for cart?")
     expect(page.locator("#locators .item")).to_have_count(2)
     page.locator("#locators").get_by_role("button", name="Close").click()
@@ -151,7 +151,7 @@ def test_request_in_words(page, monkeypatch):
     expect(page.locator("#find_flaky .result")).to_contain_text("demo")
     message.fill("hello")
     message.press("Enter")
-    expect(page.locator("#ask .result")).to_contain_text("five things")
+    expect(page.locator("#ask .result")).to_contain_text("ten things")
 
 
 def test_error_is_shown_under_the_tool(page):
@@ -234,7 +234,7 @@ def test_agent_error(page, monkeypatch):
 
 
 def test_paid_button_without_a_key(page):
-    page.get_by_role("button", name="Show the price").click()
+    page.locator("#write_tests").get_by_role("button", name="Show the price").click()
     button = page.get_by_role("button", name="Yes, run it (paid)")
     button.click()
     expect(button).to_be_disabled()
@@ -298,3 +298,53 @@ def test_api_tests_are_explained_in_words(page, monkeypatch):
     page.get_by_text("test_orders.py").click()
     page.locator(".file").get_by_role("button", name="Copy").click()
     assert page.evaluate("navigator.clipboard.readText()") == "orders = 1"
+
+
+def test_cards_open_to_steps_facts_and_a_picture(page, monkeypatch):
+    picture = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>"
+    bug = agents.card(
+        "Total <b>is</b> wrong", "Bugs", steps=["Open /", "Click Add"], image=picture, actual="5"
+    )
+    files = [{"name": "total.md", "code": "# Total"}]
+    monkeypatch.setattr(agents, "report_bugs", lambda project, out: ("1 bug", [bug], files))
+    page.get_by_role("button", name="Run the tests", exact=True).click()
+    result = page.locator("#report_bugs .result")
+    expect(result.locator(".card-title")).to_have_text("Total <b>is</b> wrong")
+    expect(result.locator("ol li")).to_have_text(["Open /", "Click Add"])
+    expect(result.locator("dd")).to_have_text(["5"])
+    expect(result.locator(".file summary")).to_have_text("total.md")
+    result.get_by_role("button", name="Enlarge picture").click()
+    expect(page.get_by_role("dialog")).to_contain_text("Total")
+
+
+def test_story_with_several_lines(page, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-key")
+    note = {"title": "Questions about the story", "items": ["What about spaces?"]}
+    monkeypatch.setattr(agents, "write_cases", lambda story, out: (repr(story), [], [note], []))
+    page.get_by_role("textbox", name="User story").fill("As a user\n- a rule")
+    page.locator("#write_cases").get_by_role("button", name="Show the price").click()
+    page.get_by_role("button", name="Yes, run it (paid)").click()
+    result = page.locator("#write_cases .result")
+    expect(result).to_contain_text("'As a user\\n- a rule'")
+    expect(result.locator(".note li")).to_have_text(["What about spaces?"])
+
+
+def test_saved_scan_can_be_repaired(page):
+    scans = page.get_by_label("Earlier scan")
+    expect(scans.locator("option")).to_have_count(1)
+    send(page, "example.com")
+    expect(scans.locator("option")).to_have_count(2)
+    expect(scans.locator("option").nth(1)).to_contain_text("example.com")
+
+
+def test_learn_again(page, monkeypatch):
+    calls = []
+
+    def pick(project, learn, maps, out):
+        calls.append(learn)
+        return "ok", [], ""
+
+    monkeypatch.setattr(agents, "pick_tests", pick)
+    page.get_by_role("button", name="Learn again").click()
+    expect(page.locator("#pick_tests .result")).to_contain_text("ok")
+    assert calls == [True]

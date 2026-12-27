@@ -26,7 +26,7 @@
   body { margin: 0; height: 100dvh; display: grid; grid-template: "nav tools past" 100dvh / 212px minmax(0, 1fr) 264px;
          font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--page); }
   h1, h2, h3, p { margin: 0; }
-  button, input, select { font: inherit; color: inherit; }
+  button, input, select, textarea { font: inherit; color: inherit; }
   button { padding: 0; background: none; border: 0; border-radius: 6px; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
@@ -40,6 +40,11 @@
   h1::before { content: ""; width: 10px; height: 10px; background: var(--blue); outline: 3px solid var(--red);
                outline-offset: 4px; margin: 0 4px 0 7px; }
   nav a { display: block; padding: 9px 12px; border-radius: 6px; color: inherit; text-decoration: none; font-weight: 500; }
+  .family { font-size: 14px; color: var(--quiet); }
+  nav .family { padding: 16px 12px 4px; }
+  nav .family:first-child { padding-top: 0; }
+  main > .family { max-width: 940px; margin: 36px auto -20px; }
+  main > .family:first-child { margin-top: 20px; }
   nav a:hover { background: light-dark(#dfe4f0, #1f2638); }
 
   aside { grid-area: past; display: flex; flex-direction: column; min-height: 0; background: var(--side); }
@@ -67,6 +72,9 @@
   .run { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
   .run label { flex: 1 1 280px; max-width: 520px; font-size: 14px; font-weight: 600; }
   .run input, .run select { display: block; width: 100%; height: 46px; margin-top: 4px; font-weight: 400; font-size: 16px; }
+  .run label.wide { flex-basis: 100%; max-width: 760px; }
+  .run textarea { display: block; width: 100%; min-height: 132px; margin-top: 4px; padding: 10px 14px; font-weight: 400; font-size: 16px;
+                  background: var(--page); border: 1px solid light-dark(#8b95b0, #5d6884); border-radius: 6px; resize: vertical; }
   .run .main { height: 46px; }
   .run .small { height: 46px; }
   .result:not(:empty) { margin-top: 24px; padding: 20px 24px; border: 1px solid var(--line); border-radius: 8px; }
@@ -137,6 +145,27 @@
   .skipped { margin: 8px 0 0; }
   .skipped dt { font: 500 15px var(--mono); }
   .skipped dd { margin: 0 0 12px; color: var(--quiet); }
+  .card { border-bottom: 1px solid var(--line); }
+  .card > summary, .card-top { display: flex; align-items: baseline; gap: 14px; padding: 12px 0; font-size: 16px; border: 0; }
+  .card > summary::before { content: "›"; width: 10px; font-size: 20px; line-height: 1; color: var(--quiet); }
+  .card[open] > summary::before { rotate: 90deg; }
+  .card > summary::-webkit-details-marker { display: none; }
+  .card-title { flex: 1; margin: 0; min-width: 0; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
+  .card summary .kind, .card .badge { margin: 0; font-size: 14px; }
+  .card summary .badge { font-weight: 600; color: var(--green); }
+  .card summary .badge.bad { color: var(--orange); }
+  .card-body { padding: 0 0 18px 24px; }
+  div.card .card-body { padding-bottom: 12px; margin-top: -8px; }
+  .card-top { padding-left: 24px; }
+  div.card .card-body:not(:has(dt)) { display: none; }
+  .with-picture { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; align-items: start; }
+  .with-picture .picture { height: auto; }
+  .with-picture .picture img { max-height: none; }
+  .card ol { margin: 0 0 14px; padding-inline-start: 22px; }
+  .card dl { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 14px; margin: 0; }
+  .card dt { font-size: 14px; line-height: 24px; color: var(--quiet); }
+  .card dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note { margin: 4px 0 0; padding-inline-start: 22px; }
   .file { border-bottom: 1px solid var(--line); }
   .file summary { padding: 14px 0; font-family: var(--mono); }
   .file .copy { margin-bottom: 16px; }
@@ -160,6 +189,7 @@
     nav h1 { flex: 1; padding: 14px 0; }
     nav div { order: 1; flex: 1 0 100%; display: flex; flex-wrap: wrap; }
     nav a { padding: 5px 10px; font-size: 15px; }
+    nav .family { display: none; }
     #open-past { display: block; }
     aside { display: none; position: fixed; inset: 62px 0 0 auto; z-index: 1; width: min(320px, 100vw); border-left: 1px solid var(--line); }
     aside.show { display: flex; }
@@ -177,7 +207,11 @@
     .path { flex: 1 0 calc(100% - 110px); }
     .count { margin-left: 92px; }
     .checks { margin-left: 0; }
-    .line, .test { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .line, .test, .with-picture { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .card > summary, .card-top { flex-wrap: wrap; gap: 2px 14px; }
+    .card-title { flex: 1 0 calc(100% - 40px); }
+    .card-body, div.card .card-body { padding-left: 0; }
+    .card-top { padding-left: 0; }
     .actions { display: flex; align-items: center; gap: 16px; width: auto; }
     .others li { grid-template-columns: 16px minmax(0, 1fr) auto; }
     .others code { grid-column: 2; }
@@ -207,6 +241,7 @@ const main = document.querySelector("main");
 // Everything the page can run. Each one gets a section with its own field, button and result.
 const TOOLS = {
   locators: {
+    family: "Write tests",
     title: "Find locators", price: "Free", button: "Scan the page",
     about: "Scans a web page and gives the most stable Playwright locator for every button, link and field.",
     label: "Website address", placeholder: "example.com", example: ["Try saucedemo.com", "saucedemo.com"],
@@ -217,21 +252,51 @@ const TOOLS = {
     label: "Address of the openapi.json file", placeholder: "http://localhost:8000/openapi.json",
     example: ["Try the demo API", ""],
   },
-  find_flaky: {
-    title: "Find flaky tests", price: "Free", button: "Run the tests 20 times",
-    about: "Finds tests that sometimes pass and sometimes fail, and proves the cause: test order, random data or short waits.",
-    label: "Project", options: [["", "Demo project"]],
-  },
-  explain_failures: {
-    title: "Explain failed tests", price: "The explanation is paid", button: "Run the demo tests",
-    about: "Runs the tests of a demo store for free, then offers to explain why they failed.",
+  write_cases: {
+    title: "Write test cases", price: "Paid", button: "Show the price",
+    about: "Turns a user story into test cases with steps, checks that every rule has a test, and asks about what is missing.",
+    label: "User story", lines: true,
+    placeholder: "As a customer I want to change my password.\n- The new password has 8 to 20 characters.",
   },
   write_tests: {
     title: "Write UI tests", price: "Paid", button: "Show the price",
     about: "An AI agent opens the demo store in a browser and writes Playwright tests for it. It asks before it spends money.",
     label: "Part of the store", options: [["cart", "Cart"], ["login", "Login"], ["checkout", "Checkout"]],
   },
+  explore_site: {
+    family: "Find problems",
+    title: "Explore a site", price: "Free", button: "Look for problems",
+    about: "Opens up to 10 pages, clicks the buttons and reports broken links, images and errors. Requests that could change data are blocked.",
+    label: "Site to explore", placeholder: "example.com", example: ["Try the demo site", ""],
+  },
+  pick_tests: {
+    title: "Pick tests after a change", price: "Free", button: "What should I run?",
+    about: "Runs all the tests once to learn what each one uses. After you change the code, it says which tests can be affected and why.",
+    label: "Project to check", options: [["", "Demo project with a change"]], projects: true,
+    second: ["Learn again", { learn: true }],
+  },
+  find_flaky: {
+    title: "Find flaky tests", price: "Free", button: "Run the tests 20 times",
+    about: "Finds tests that sometimes pass and sometimes fail, and proves the cause: test order, random data or short waits.",
+    label: "Project", options: [["", "Demo project"]], projects: true,
+  },
+  repair_locators: {
+    family: "Fix and explain",
+    title: "Repair locators", price: "Free", button: "Check and repair",
+    about: "Opens a page that you scanned before, checks that its locators still work, and finds a new one for each that broke.",
+    label: "Earlier scan", options: [["", "Demo page that changed"]],
+  },
+  report_bugs: {
+    title: "Write bug reports", price: "Free", button: "Run the tests",
+    about: "Runs the Playwright tests of a project, and writes a report for every failure: steps, expected, actual, errors and a screenshot.",
+    label: "Project with Playwright tests", options: [["", "Demo shop with bugs"]], projects: true,
+  },
+  explain_failures: {
+    title: "Explain failed tests", price: "The explanation is paid", button: "Run the demo tests",
+    about: "Runs the tests of a demo store for free, then offers to explain why they failed.",
+  },
   ask: {
+    family: "Or ask",
     title: "Say it in words", button: "Send",
     about: "Not sure which tool you need? Write it, and the right one runs.",
     label: "Message", placeholder: "Find flaky tests in my-project",
@@ -458,6 +523,47 @@ function addApi(reply, parent) {
   reply.files.forEach(file => addFile(file, parent));
 }
 
+// The new line of a group gets a heading above it
+function addCards(cards, parent) {
+  let group = "";
+  for (const card of cards) {
+    if (card.group !== group) add("h3", group = card.group, parent);
+    addCard(card, cards.length <= 3 || card === cards[0], parent);
+  }
+}
+
+// A title that opens to steps, facts and a picture
+function addCard(card, open, parent) {
+  const full = card.steps.length || card.facts.length > 1 || card.image;
+  const item = box(full ? "details" : "div", "card", parent);
+  if (full) item.open = open;
+  const top = full ? add("summary", "", item) : box("div", "card-top", item);
+  box("span", "card-title", top, card.title).dir = "auto";
+  if (card.label) box("span", card.good === null ? "kind" : card.good ? "badge" : "badge bad", top, card.label);
+  const body = box("div", card.image ? "card-body with-picture" : "card-body", item);
+  const words = add("div", "", body);
+  if (card.steps.length) {
+    const steps = add("ol", "", words);
+    steps.dir = "auto";
+    card.steps.forEach(step => add("li", step, steps));
+  }
+  const facts = add("dl", "", words);
+  for (const { name, value } of card.facts) {
+    add("dt", name, facts);
+    add(value.startsWith("page.") ? "code" : "span", value, add("dd", "", facts)).dir = "auto";
+  }
+  if (!card.image) return;
+  const picture = box("button", "picture", body);
+  Object.assign(add("img", "", picture), { src: card.image, alt: "Enlarge picture" });
+  picture.onclick = () => enlarge({ label: card.title, image: card.image });
+}
+
+function addNote({ title, items }, parent) {
+  add("h3", title, parent);
+  const list = box("ul", "note", parent);
+  items.forEach(text => add("li", text, list).dir = "auto");
+}
+
 function addFile(file, parent) {
   const details = box("details", "file", parent);
   add("summary", file.name, details);
@@ -519,9 +625,16 @@ function show(tool, reply, title = "") {
     addPageObject(reply.code, result);
   } else if (reply.code) {
     add("pre", reply.code, result).tabIndex = 0;
+    copyButton(reply.code, result);
   }
   reply.tests.forEach(test => addTest(test, result));
-  if (reply.files.length) addApi(reply, result);
+  reply.notes.forEach(note => addNote(note, result));
+  addCards(reply.cards, result);
+  if (reply.calls.length || reply.skipped.length) addApi(reply, result);
+  else if (reply.files.length) {
+    add("h3", "Files", result);
+    reply.files.forEach(file => addFile(file, result));
+  }
   if (reply.offer) {
     const button = box("button", "main", result, "Yes, run it (paid)");
     button.onclick = () => { button.disabled = true; send(tool, "/confirm/" + reply.offer, {}); };
@@ -541,6 +654,10 @@ async function ask(message) {
 
 // Builds the section of one tool
 function addTool(name, tool) {
+  if (tool.family) {
+    box("p", "family", document.querySelector("nav div"), tool.family);
+    box("p", "family", main, tool.family);
+  }
   const link = add("a", tool.title, document.querySelector("nav div"));
   link.href = "#" + name;
   const section = tool.section = add("section", "", main);
@@ -555,12 +672,13 @@ function addTool(name, tool) {
   let field;
   if (tool.label) {
     const label = add("label", tool.label, form);
-    field = tool.field = add(tool.options ? "select" : "input", "", label);
+    field = tool.field = add(tool.options ? "select" : tool.lines ? "textarea" : "input", "", label);
     tool.options?.forEach(([value, text]) => field.add(new Option(text, value)));
-    if (!tool.options) Object.assign(field, { placeholder: tool.placeholder, required: true, maxLength: 1000, autocomplete: "off" });
+    if (!tool.options) Object.assign(field, { placeholder: tool.placeholder, required: true, maxLength: tool.lines ? 20000 : 1000, autocomplete: "off" });
+    if (tool.lines) label.className = "wide";
   }
   tool.buttons = [box("button", "main", form, tool.button)];
-  const run = value => name === "ask" ? ask(value) : send(tool, "/run", { tool: name, value });
+  const run = (value, more = {}) => name === "ask" ? ask(value) : send(tool, "/run", { tool: name, value, ...more });
   form.onsubmit = event => { event.preventDefault(); run(field?.value ?? ""); };
   if (tool.example) {
     const [text, value] = tool.example;
@@ -569,13 +687,33 @@ function addTool(name, tool) {
     example.onclick = () => { field.value = value; run(value); };
     tool.buttons.push(example);
   }
+  if (tool.second) {
+    const [text, more] = tool.second;
+    const second = box("button", "small", form, text);
+    second.type = "button";
+    second.onclick = () => run(field.value, more);
+    tool.buttons.push(second);
+  }
   tool.result = box("div", "result", section);
   tool.result.setAttribute("aria-live", "polite");
+}
+
+// The earlier scans that can be repaired
+function showScans(scans) {
+  const { field } = TOOLS.repair_locators;
+  const chosen = field.value;
+  while (field.options.length > 1) field.remove(1);
+  for (const { id, title, time } of scans) {
+    const day = new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    field.add(new Option(`${title.replace("https://", "")}, ${day}`, id));
+  }
+  if ([...field.options].some(option => option.value === chosen)) field.value = chosen;
 }
 
 async function showPast() {
   const answers = await call("/history");
   past.replaceChildren();
+  showScans(answers.filter(answer => answer.tool === "locators"));
   if (!answers.length) box("li", "none", past, "Results are saved here.");
   for (const answer of answers) {
     const row = add("li", "", past);
@@ -609,7 +747,10 @@ document.querySelector("#open-past").onclick = event =>
   event.target.setAttribute("aria-expanded", aside.classList.toggle("show"));
 
 for (const [name, tool] of Object.entries(TOOLS)) addTool(name, tool);
-call("/projects").then(names => names.forEach(name => TOOLS.find_flaky.field.add(new Option(name, name))));
+call("/projects").then(names => {
+  for (const tool of Object.values(TOOLS))
+    if (tool.projects) names.forEach(name => tool.field.add(new Option(name, name)));
+});
 showPast();
 </script>
 </body>

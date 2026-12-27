@@ -29,7 +29,12 @@ jobs: dict[str, Future] = {}
 offers: dict[str, tuple] = {}  # paid steps that wait for the user's click
 
 
-Tool = Literal["locators", "find_flaky", "write_api_tests", "explain_failures", "write_tests"]
+Tool = Literal[
+    "locators", "write_api_tests", "write_cases", "write_tests",
+    "explore_site", "find_flaky", "pick_tests",
+    "repair_locators", "report_bugs", "explain_failures",
+]  # fmt: skip
+DEMO_TOOLS = ("find_flaky", "pick_tests", "report_bugs")  # work on a project, or on a demo
 
 
 class Message(BaseModel):
@@ -38,7 +43,9 @@ class Message(BaseModel):
 
 class Run(BaseModel):
     tool: Tool
-    value: str = Field(default="", max_length=1000)  # an address, a project or a story
+    # An address, a project, a story or an earlier scan, as the tool needs
+    value: str = Field(default="", max_length=20_000)
+    learn: bool = False  # only for pick_tests: run all the tests again
 
 
 class Element(BaseModel):
@@ -82,6 +89,26 @@ class File(BaseModel):
     code: str
 
 
+class Fact(BaseModel):
+    name: str
+    value: str
+
+
+class Card(BaseModel):
+    title: str
+    group: str = ""  # the heading above it
+    label: str = ""
+    good: bool | None = None  # the color of the label
+    steps: list[str] = []
+    facts: list[Fact] = []
+    image: str = ""
+
+
+class Note(BaseModel):
+    title: str
+    items: list[str]
+
+
 class Reply(BaseModel):
     text: str
     tool: Tool | Literal[""] = ""  # which part of the page shows it
@@ -89,6 +116,8 @@ class Reply(BaseModel):
     tests: list[UnstableTest] = []
     calls: list[ApiCall] = []
     skipped: list[Skipped] = []
+    cards: list[Card] = []
+    notes: list[Note] = []
     files: list[File] = []
     code: str = ""
     job: str = ""  # still running: ask /jobs/{job}
@@ -156,7 +185,7 @@ def find_flaky(project) -> Reply:
     out = new_folder()
     summary, tests = agents.find_flaky(project, out)
     reply = Reply(text=summary, tests=tests)
-    return keep(out, f"Flaky tests in {project.name}", "find_flaky", reply)
+    return keep(out, f"Flaky tests in {name_of(project)}", "find_flaky", reply)
 
 
 def write_api_tests(url) -> Reply:
@@ -165,6 +194,46 @@ def write_api_tests(url) -> Reply:
     title = f"API tests for {url or 'the demo shop'}"
     reply = Reply(text=summary, files=files, **api)
     return keep(out, title, "write_api_tests", reply)
+
+
+def repair_locators(key) -> Reply:
+    saved = sorted((RESULTS / key).glob("1_*.json")) if key else []
+    title = history.read(RESULTS / key)["title"] if key else "a demo page"
+    out = new_folder()
+    summary, cards = agents.repair_locators(saved, out)
+    reply = Reply(text=summary, cards=cards)
+    return keep(out, f"Repair of {title}", "repair_locators", reply)
+
+
+def explore_site(url) -> Reply:
+    out = new_folder()
+    summary, cards = agents.explore_site(url, out)
+    return keep(out, url or "The demo site", "explore_site", Reply(text=summary, cards=cards))
+
+
+def pick_tests(project, learn) -> Reply:
+    out = new_folder()
+    summary, cards, code = agents.pick_tests(project, learn, RESULTS / "maps", out)
+    reply = Reply(text=summary, cards=cards, code=code)
+    return keep(out, f"What to run in {name_of(project)}", "pick_tests", reply)
+
+
+def report_bugs(project) -> Reply:
+    out = new_folder()
+    summary, cards, files = agents.report_bugs(project, out)
+    reply = Reply(text=summary, cards=cards, files=files)
+    return keep(out, f"Bugs in {name_of(project)}", "report_bugs", reply)
+
+
+def write_cases(story) -> Reply:
+    out = new_folder()
+    summary, cards, notes, files = agents.write_cases(story, out)
+    reply = Reply(text=summary, cards=cards, notes=notes, files=files)
+    return keep(out, story.strip().splitlines()[0][:80], "write_cases", reply)
+
+
+def name_of(project) -> str:
+    return project.name if project else "the demo"
 
 
 @app.get("/")
@@ -186,41 +255,60 @@ def chat(body: Message) -> Reply:
 
     if request.action == "help":
         return Reply(text=request.answer or bot.HELP)
-    return run(request, agents.project_in(body.message))
+    return run(request.action, request.url, agents.project_in(body.message), request.story)
 
 
 @app.post("/run")
 def run_tool(body: Run) -> Reply:
     """The same tools without a message: the page says exactly what to run."""
-    value = body.value.strip()
-    if body.tool == "find_flaky" and value and value not in agents.projects():
-        raise HTTPException(404, f"No project with tests in the folder {value}")
-    if body.tool == "write_api_tests" and value and not bot.address(value):
-        raise HTTPException(422, "Type a full address, such as http://localhost:8000/openapi.json")
-    story = value if value in bot.STORIES else ""
-    request = bot.Request(action=body.tool, url=bot.address(value), story=story)
-    return run(request, agents.project_in(value))
+    value, url = body.value.strip(), bot.address(body.value)
+    if body.tool in DEMO_TOOLS and value and value not in agents.projects():
+        raise HTTPException(404, f"No project with tests in the folder {value[:100]}")
+    if body.tool in ("write_api_tests", "explore_site") and value and not url:
+        raise HTTPException(422, "Type a full address, such as http://localhost:8000")
+    if body.tool == "repair_locators" and value and not is_scan(value):
+        raise HTTPException(404, "This scan no longer exists")
+    if body.tool == "write_cases" and not value:
+        raise HTTPException(422, "Paste a user story first")
+    return run(body.tool, url, agents.project_in(value), value, body.learn)
 
 
-def run(request: bot.Request, project: Path) -> Reply:
+def is_scan(key: str) -> bool:
+    answer = history.read(RESULTS / key) if re.fullmatch("[0-9a-f]{8}", key) else None
+    return bool(answer) and answer["reply"]["tool"] == "locators"
+
+
+def run(tool: str, url: str, project: Path | None, value: str, learn: bool = False) -> Reply:
     """Starts a free tool, or offers a paid one."""
     reply = Reply(text=bot.HELP)
-    if request.action == "locators":
-        if not re.match("https?://", request.url):
+    where = name_of(project)
+    if tool == "locators":
+        if not re.match("https?://", url):
             raise HTTPException(422, "Type a website address, such as example.com")
-        reply = start(f"Scanning {request.url}", find_locators, request.url)
-    elif request.action == "find_flaky":
-        text = f"Running the tests in {project.name} {agents.FLAKY_RUNS} times"
+        reply = start(f"Scanning {url}", find_locators, url)
+    elif tool == "find_flaky":
+        text = f"Running the tests in {where} {agents.FLAKY_RUNS} times"
         reply = start(text, find_flaky, project)
-    elif request.action == "write_api_tests" and re.match("https?://|$", request.url):
-        text = f"Writing API tests for {request.url or 'the demo shop'}"
-        reply = start(text, write_api_tests, request.url)
-    elif request.action == "explain_failures":
+    elif tool == "write_api_tests" and re.match("https?://|$", url):
+        reply = start(f"Writing API tests for {url or 'the demo shop'}", write_api_tests, url)
+    elif tool == "explore_site" and re.match("https?://|$", url):
+        reply = start(f"Exploring {url or 'the demo site'}", explore_site, url)
+    elif tool == "repair_locators":
+        reply = start("Checking the saved locators", repair_locators, value)
+    elif tool == "pick_tests":
+        reply = start(f"Checking {where}", pick_tests, project, learn)
+    elif tool == "report_bugs":
+        reply = start(f"Running the tests in {where}", report_bugs, project)
+    elif tool == "explain_failures":
         reply = start("Running the demo tests", run_demo_tests)
-    elif request.action == "write_tests" and request.story:
-        text = f"Write tests for {request.story}? This costs up to about ${agents.MAX_WRITER_COST}."
-        reply = offer(text, write_tests, request.story)
-    return reply.model_copy(update={"tool": request.action})
+    elif tool == "write_cases":
+        text = f"Write test cases for this story? This costs about ${agents.CASES_COST:.2f}."
+        reply = Reply(text="Paste the user story in the field, and click the button.")
+        reply = offer(text, write_cases, value) if value else reply
+    elif tool == "write_tests" and value in bot.STORIES:
+        text = f"Write tests for {value}? This costs up to about ${agents.MAX_WRITER_COST}."
+        reply = offer(text, write_tests, value)
+    return reply.model_copy(update={"tool": tool})
 
 
 @app.get("/projects")

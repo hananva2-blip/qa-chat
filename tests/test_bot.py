@@ -25,6 +25,12 @@ import bot
             "http://localhost:8000/openapi.json",
         ),
         ("write api tests for shop.com/docs", "write_api_tests", "https://shop.com/docs"),
+        ("Find broken links in example.com", "explore_site", "https://example.com"),
+        ("Write test cases for this user story", "write_cases", ""),
+        ("Write bug reports for my-project", "report_bugs", ""),
+        ("Repair the locators", "repair_locators", ""),
+        ("What should I run in my-project?", "pick_tests", ""),
+        ("אילו טסטים להריץ אחרי השינוי?", "pick_tests", ""),
         ("https://api.example.com", "locators", "https://api.example.com"),
     ],
 )

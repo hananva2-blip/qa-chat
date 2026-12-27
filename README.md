@@ -1,16 +1,35 @@
 # QA chat
 
-Five QA tools on one page. Each one has its own field and button, and its result opens right under it. Or write what you need in words, and the right tool runs.
+Ten QA tools on one page. Each one has its own field and button, and its result opens right under it. Or write what you need in words, and the right tool runs.
 
-![API tests explained in words: every call, what is checked and with which values](docs/screenshot.png)
+![Problems that were found in a site, each with the steps to see it](docs/screenshot.png)
 
-| Example | Tool | Cost |
+**Write tests**
+
+| Tool | What it does | Cost |
 |---|---|---|
-| An address, such as `saucedemo.com` | [locator-agent](https://github.com/hananva2-blip/locator-agent) shows a picture of every element with all its locators, the most stable first, and writes a Page Object | Free |
-| "Find flaky tests in my-project" | [flaky-test-finder](https://github.com/hananva2-blip/flaky-test-finder) runs the tests of the project in the folder `my-project`, next to this one, 20 times and proves why some fail only sometimes. Without a name it checks its demo | Free |
-| "Write API tests for http://localhost:8000/openapi.json" | [api-test-generator](https://github.com/hananva2-blip/api-test-generator) writes pytest files from OpenAPI (Swagger) documentation, and the page explains every test in words | Free |
-| "Why did the tests fail?" | [test-failure-agent](https://github.com/hananva2-blip/test-failure-agent) explains the failures of its demo tests | Running the tests is free, the explanation is paid |
-| "Write tests for the cart" (or login, checkout) | test-writer-agent (not published yet) writes Playwright tests for its demo shop | Paid |
+| [locator-agent](https://github.com/hananva2-blip/locator-agent) | Shows a picture of every element on a page with all its locators, the most stable first, and writes a Page Object | Free |
+| [api-test-generator](https://github.com/hananva2-blip/api-test-generator) | Writes pytest files from OpenAPI (Swagger) documentation, and explains every test in words | Free |
+| [test-case-writer](https://github.com/hananva2-blip/test-case-writer) | Turns a user story into test cases, and checks that every rule has one | Paid |
+| test-writer-agent (not published yet) | Writes Playwright tests for its demo shop | Paid |
+
+**Find problems**
+
+| Tool | What it does | Cost |
+|---|---|---|
+| [site-explorer](https://github.com/hananva2-blip/site-explorer) | Opens the pages of a site, clicks the buttons and reports broken links, images and errors | Free |
+| [test-picker](https://github.com/hananva2-blip/test-picker) | Says which tests a code change can affect, and why | Free |
+| [flaky-test-finder](https://github.com/hananva2-blip/flaky-test-finder) | Runs the tests of a project 20 times, and proves why some fail only sometimes | Free |
+
+**Fix and explain**
+
+| Tool | What it does | Cost |
+|---|---|---|
+| [locator-agent](https://github.com/hananva2-blip/locator-agent) | Checks the locators of an earlier scan, and repairs the ones that broke | Free |
+| [bug-reporter](https://github.com/hananva2-blip/bug-reporter) | Runs Playwright tests, and writes a bug report with steps and a screenshot for every failure | Free |
+| [test-failure-agent](https://github.com/hananva2-blip/test-failure-agent) | Explains the failures of its demo tests | Running the tests is free, the explanation is paid |
+
+The tools that work on a project find it by name, in the folders next to this one. Every tool also has a small demo.
 
 ## Run it
 

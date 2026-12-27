@@ -52,7 +52,7 @@ def test_flaky_tests_of_the_named_project(api, monkeypatch, tmp_path):
     monkeypatch.setattr(agents, "PROJECTS", tmp_path)
     monkeypatch.setattr(agents, "find_flaky", lambda project, out: (str(project), []))
     assert say(api, "Find flaky tests in my-shop")["text"] == str(tmp_path / "my-shop")
-    assert say(api, "Find flaky tests in ../../etc")["text"] == str(agents.FLAKY / "demo")
+    assert say(api, "Find flaky tests in ../../etc")["text"] == "None"  # the demo
 
 
 def test_api_tests(api, monkeypatch):
@@ -76,6 +76,13 @@ def test_api_tests(api, monkeypatch):
         ("locators", "no address", 422),
         ("write_api_tests", "no address", 422),
         ("find_flaky", "../../etc", 404),
+        ("pick_tests", "../../etc", 404),
+        ("report_bugs", "no-such-project", 404),
+        ("explore_site", "no address", 422),
+        ("repair_locators", "../..", 404),
+        ("repair_locators", "0000beef", 404),
+        ("write_cases", "  ", 422),
+        ("write_cases", "a" * 20_001, 422),
         ("delete_everything", "", 422),
     ],
 )
@@ -83,9 +90,65 @@ def test_run_with_a_bad_value(api, tool, value, status):
     assert api.post("/run", json={"tool": tool, "value": value}).status_code == status
 
 
-def test_paid_tool_from_the_page_is_only_offered(api):
-    reply = api.post("/run", json={"tool": "write_tests", "value": "cart"}).json()
+@pytest.mark.parametrize(
+    ("tool", "value"), [("write_tests", "cart"), ("write_cases", "As a user I want to log in")]
+)
+def test_paid_tool_from_the_page_is_only_offered(api, monkeypatch, tool, value):
+    monkeypatch.setattr(agents, tool, lambda *args: pytest.fail("it ran"))
+    reply = api.post("/run", json={"tool": tool, "value": value}).json()
     assert reply["offer"] and not reply["job"]
+
+
+def test_whole_story_goes_to_the_tool(api, monkeypatch):
+    story = "As a user\n- rule one\n- rule two"
+    card = {"title": "TC1", "steps": ["Type 1"], "facts": [{"name": "Expected", "value": "ok"}]}
+    got = []
+    monkeypatch.setattr(
+        agents, "write_cases", lambda text, out: got.append(text) or ("1 case", [card], [], [])
+    )
+    offer = api.post("/run", json={"tool": "write_cases", "value": story}).json()["offer"]
+    reply = finish(api, api.post(f"/confirm/{offer}").json())
+    assert got == [story]
+    assert reply["cards"][0]["steps"] == ["Type 1"]
+    assert api.get("/history").json()[0]["title"] == "As a user"
+
+
+def test_repair_uses_the_file_of_the_earlier_scan(api, monkeypatch):
+    def scan(url, out):
+        (out / "1_LoginPage.json").write_text("{}")
+        return "", [BUTTON], ""
+
+    monkeypatch.setattr(agents, "find_locators", scan)
+    say(api, "example.com")
+    [answer] = api.get("/history").json()
+    got = []
+    monkeypatch.setattr(
+        agents, "repair_locators", lambda saved, out: got.extend(saved) or ("all work", [])
+    )
+    finish(api, api.post("/run", json={"tool": "repair_locators", "value": answer["id"]}).json())
+    assert [file.name for file in got] == ["1_LoginPage.json"]
+
+
+def test_tests_are_learned_once_and_then_picked(monkeypatch, tmp_path):
+    commands = []
+
+    def run(command, folder, **options):
+        commands.append(command[2])
+        if command[2] == "learn":
+            command[-1].write_text("{}")
+            return "Learned 2 tests"
+        tests = [{"name": "t::x", "reason": "y"}]
+        picked = {"total": 2, "changes": ["a() changed"], "tests": tests}
+        command[-1].write_text(json.dumps(picked))
+
+    monkeypatch.setattr(agents, "run", run)
+    project, maps = tmp_path / "shop", tmp_path / "maps"
+    assert "Learned 2 tests in shop" in agents.pick_tests(project, False, maps, tmp_path)[0]
+    text, _, code = agents.pick_tests(project, False, maps, tmp_path)
+    assert (text, code) == ("Run 1 of 2 tests.", "pytest t::x")
+    agents.pick_tests(project, True, maps, tmp_path)
+    agents.pick_tests(None, False, maps, tmp_path)
+    assert commands == ["learn", "pick", "learn", "demo"]
 
 
 def test_old_answer_without_a_tool_still_opens(api, tmp_path):
